@@ -11,8 +11,11 @@ LEG = 0.491  # hip to ankle
 ARM = 0.332  # shoulder to wrist
 
 
-def cm_per_pixel(body, height_cm, first, last):
-    """Return (scale, how it was measured). Standing frames are preferred; limb lengths are the fallback."""
+def cm_per_pixel(body, height_cm, first, last, both_arms=False):
+    """Return (scale, how it was measured). Standing frames are preferred; limb lengths are the fallback.
+
+    With `both_arms` (seated, filmed at an angle) the thighs point at the camera and look short, so only the arms count.
+    """
     a, frames = body.angles, slice(first, last)
     with np.errstate(invalid="ignore"):
         standing = (np.abs(a["torso"]) < 12) & (a["knee"] > 165) & (a["hip"] > 165) & (body.seen > 0.6)
@@ -26,7 +29,10 @@ def cm_per_pixel(body, height_cm, first, last):
     p = body.points[frames]
     length = lambda i, j: np.linalg.norm(p[:, i] - p[:, j], axis=1)
     leg = np.nanmedian(length(HIP, KNEE) + length(KNEE, ANKLE))
-    arm = np.nanpercentile(length(SHOULDER, ELBOW) + length(ELBOW, WRIST), 95)
+    reach = lambda k: np.nanpercentile(length(SHOULDER + k, ELBOW + k) + length(ELBOW + k, WRIST + k), 95)
+    arm = np.mean([reach(0), reach(1)]) if both_arms else reach(0)
     if not (leg > 0 and arm > 0):
         raise FormCoachError("I could not measure your body in this video. Pass the scale with --cm-per-px.")
+    if both_arms:
+        return float(ARM * height_cm / arm), "arm length"
     return float(np.mean([LEG * height_cm / leg, ARM * height_cm / arm])), "limb lengths"

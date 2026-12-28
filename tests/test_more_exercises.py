@@ -1,5 +1,7 @@
 """RDL, seated press, triceps extension and front-view curl."""
 
+import re
+
 import numpy as np
 import pytest
 import synth
@@ -7,7 +9,8 @@ from test_analysis import run
 
 from formcoach import FormCoachError
 
-MOVES = {"rdl": synth.rdl, "press": synth.press, "triceps": synth.triceps, "curl-front": synth.curl_front}
+MOVES = {"rdl": synth.rdl, "press": synth.press, "triceps": synth.triceps, "curl-front": synth.curl_front,
+         "press-angle": synth.press_angle}
 CM = synth.CM_PER_PX
 
 
@@ -28,7 +31,7 @@ def test_direction_does_not_change_the_result(exercise):
 
 @pytest.mark.parametrize("exercise", MOVES)
 def test_clean_reps_score_100(exercise):
-    slow = {"press": 1.8, "rdl": 2.4}.get(exercise, 2.6)
+    slow = {"press": 1.8, "press-angle": 1.8, "rdl": 2.4}.get(exercise, 2.6)
     marks = MOVES[exercise](4, lower=slow, rest=0.9)
     result = run(exercise, marks, cm_per_px=CM, bench=15)
     assert [r.score for r in result.reps] == [100] * 4, [r.values for r in result.reps]
@@ -47,6 +50,9 @@ def test_clean_reps_score_100(exercise):
     ("curl-front", {"flare": 20}, "flare", 20, 2),
     ("curl-front", {"tilt": 5}, "level", 5, 1),
     ("curl-front", {"lean": 8}, "lean", 8, 1),
+    ("press-angle", {"tilt": 20}, "forearm", 20, 2),
+    ("press-angle", {"sway": 11}, "torso", 11, 1.5),
+    ("press-angle", {"left_short": 40}, "lockout", 157, 3),
 ])
 def test_measures_each_fault(exercise, setting, key, value, near):
     result = run(exercise, MOVES[exercise](4, **setting), cm_per_px=CM, bench=15)
@@ -106,3 +112,19 @@ def test_the_top_is_the_highest_point_even_if_the_elbow_bends_most_later():
 
     height = np.concatenate([np.linspace(0, 60, 20), np.linspace(60, 57, 25), np.linspace(57, 0, 20)])
     assert _highest(height, 45, 10, 0, len(height)) == pytest.approx(19, abs=1)
+
+
+def test_angled_press_compares_left_and_right_lockout():
+    notes = run("press-angle", synth.press_angle(4, left_short=20), cm_per_px=CM).warnings
+    note = next(w for w in notes if "left elbow" in w)
+    assert re.search(r"left elbow reaches 1[56]\d°.*right 17\d°", note)
+    assert not any("left elbow" in w for w in run("press-angle", synth.press_angle(4), cm_per_px=CM).warnings)
+
+
+def test_angled_press_scale_does_not_depend_on_legs_pointing_at_the_camera():
+    from formcoach.pose import KNEE
+
+    marks = synth.press_angle(4)
+    short = marks.copy()
+    short[:, KNEE:33, :2] = marks[:, 23:24, :2] + (marks[:, KNEE:33, :2] - marks[:, 23:24, :2]) * 0.6
+    assert run("press-angle", short).cm_per_px == pytest.approx(run("press-angle", marks).cm_per_px, rel=0.01)

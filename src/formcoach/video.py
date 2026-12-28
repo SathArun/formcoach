@@ -4,6 +4,7 @@ import re
 import subprocess
 import tempfile
 from concurrent.futures import ProcessPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -120,27 +121,40 @@ def _ffmpeg(args):
     return done.returncode == 0, done.stderr.strip()
 
 
-def _render_chunk(job):
-    source, result, first, last, fps, target = job
-    from .overlay import Overlay
+@contextmanager
+def writer(target, fps):
+    """Gives a function that adds one picture to a silent video. The first picture sets the size."""
+    pipe = None
 
-    overlay, pipe, wrote = Overlay(result), None, 0
-    for i, picture in read_frames(source, first, last):
-        out = overlay.draw(picture, i)
+    def write(picture):
+        nonlocal pipe
         if pipe is None:
-            h, w = out.shape[:2]
+            h, w = picture.shape[:2]
             pipe = subprocess.Popen(
                 [imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24",
                  "-s", f"{w}x{h}", "-r", f"{fps}", "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
                  "-threads", "2", "-pix_fmt", "yuv420p", "-video_track_timescale", "90000", str(target)],
                 stdin=subprocess.PIPE)
-        pipe.stdin.write(out.tobytes())
-        wrote += 1
-    if pipe:
-        pipe.stdin.close()
-        if pipe.wait():
-            raise FormCoachError("Writing the video failed. Is the disk full?")
-    return wrote
+        pipe.stdin.write(picture.tobytes())
+
+    try:
+        yield write
+    finally:
+        if pipe:
+            pipe.stdin.close()
+            failed = pipe.wait()
+    if pipe and failed:
+        raise FormCoachError("Writing the video failed. Is the disk full?")
+
+
+def _render_chunk(job):
+    source, result, first, last, fps, target = job
+    from .overlay import Overlay
+
+    overlay = Overlay(result)
+    with writer(target, fps) as write:
+        for i, picture in read_frames(source, first, last):
+            write(overlay.draw(picture, i))
 
 
 def render(source, result, target, workers=4):

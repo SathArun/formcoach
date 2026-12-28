@@ -173,3 +173,27 @@ def curl_front(reps=5, lift=0.8, pause=0.4, lower=1.7, rest=0.5, flare=0, tilt=0
                 marks[j + k, :2] = at
         out.append(marks)
     return np.array(out)
+
+
+def press_angle(reps=5, lower=1.3, pause=0.2, lift=1.0, rest=0.8, bottom=115, tilt=0, sway=0, left_short=0, fps=30,
+                **kw):
+    """Seated press filmed from the front at an angle. `left_short` = degrees the left elbow stays bent at the top."""
+    out = []
+    for p in profile(reps, lower, pause, lift, rest, fps, **kw):
+        marks = np.zeros((33, 4))
+        marks[:, 3] = 0.95
+        hips = np.array([420.0, 850.0])
+        chest = hips + d(sway * p) * TORSO
+        marks[:11, :2] = chest + [0, -60]
+        for k, side in ((0, 1), (1, -1)):  # the person's left is on the right of the picture
+            sh, hi = chest + [side * 60, 0], hips + [side * 35, 0]
+            up = 3 + (bottom - 3) * p
+            el = sh + [side * 0.9 * np.sin(np.radians(up)) * UPPER, -np.cos(np.radians(up)) * UPPER]
+            wr = el + d(-side * (left_short * (1 - p) if k == 0 else 0) + side * tilt * p) * FORE
+            kn = hi + d(-110) * THIGH * 0.7
+            an = kn + d(180) * SHIN
+            for j, at in ((11, sh), (13, el), (15, wr), (17, wr), (19, wr), (21, wr), (23, hi), (25, kn), (27, an),
+                          (29, an + [4, 0.036 * PX]), (31, an + [-20, 0.036 * PX])):
+                marks[j + k, :2] = at
+        out.append(marks)
+    return np.array(out)

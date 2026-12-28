@@ -15,6 +15,7 @@ service is involved.
 | `pushup` | Push-up | side |
 | `rdl` | Romanian deadlift | side |
 | `press` | Seated dumbbell shoulder press | side |
+| `press-angle` | The same press, with fewer checks | front, at an angle |
 | `triceps` | Seated overhead triceps extension | side |
 
 ## Install
@@ -47,7 +48,8 @@ Existing files are never overwritten.
 | Option | What it does |
 |---|---|
 | `--start 10 --end 45` | Look only at this part of the video, in seconds |
-| `--no-video` | Print the scores only (faster) |
+| `--no-video` | Do not make the coached video (faster) |
+| `--best-worst` | Also make a short clip with your best and worst rep side by side, at normal and half speed |
 | `--json result.json` | Also save every number |
 | `--out FOLDER` | Save the video somewhere else |
 | `--limits my.toml` | Use your own scoring limits |
@@ -69,7 +71,9 @@ You are asked which exercise each video in the folder shows. If the file name gi
 folder. After the questions it runs on its own, and ends with one table for the workout, including where your form dropped in each set, and the check that cost you the
 most across your sets. A video that cannot be scored does not stop the others.
 
-`--height`, `--bench`, `--person`, `--out`, `--no-video`, `--limits`, `--no-history` and `--workers` work here too. A
+The camera angles are checked right after the questions, so you can correct an answer before you walk away.
+
+`--height`, `--bench`, `--person`, `--out`, `--no-video`, `--best-worst`, `--limits`, `--no-history` and `--workers` work here too. A
 `--bench` angle counts for every seated press in the folder. Folders inside the folder are not searched.
 
 ## Progress
@@ -85,6 +89,14 @@ You get every set with its date and score, and which checks got better or worse 
 Changes too small for the tracking to tell apart are called "about the same". Scoring the same video again replaces its
 old entry. Sets saved by version 0.2 or older used hard steps of 4 points; they are marked `*` and their scores are not
 compared with newer ones.
+
+For a picture to keep or share:
+
+```
+formcoach progress --chart progress.png
+```
+
+It shows the scores over time and what changed most, one chart per exercise. It has no video names in it.
 
 Only numbers, dates and video names are saved, in `.formcoach/history.json` in your home folder. Your
 height and bench angle are in `settings.json` next to it. Nothing is uploaded. Delete the folder to forget everything.
@@ -126,8 +138,11 @@ lowering = { good = 2.0, bad = 1.2 }
 - In the first push-up, your hips and body line are not judged until you have settled into position (at most the first
   half of the lowering).
 - A front view cannot show swinging or elbows drifting forward, so do not compare `curl-front` scores with `curl`.
+- `press-angle` cannot show your back on the pad or the weight over your shoulders, so do not compare it with `press`. It
+  does tell you when one elbow locks out less than the other.
 - For seated press and triceps, a rep that is only partly in the video is left out.
-- Front and clearly angled views are refused for side-view exercises. Slightly turned views may not be.
+- Front and clearly angled views are refused for side-view exercises, usually within seconds. Slightly turned views may
+  not be.
 
 ## Development
 

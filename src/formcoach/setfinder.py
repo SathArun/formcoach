@@ -42,16 +42,16 @@ def pick_side(landmarks, fps, width, height, exercise):
     """Choose the side nearest the camera and turn the body to face left. Front views stay as they are."""
     move = EXERCISES[exercise]
     turned = lambda side, flip=False: make_body(landmarks, fps, width, height, side, flip)
-    best = "left" if move.front else max(("left", "right"), key=lambda s: _side_score(turned(s), exercise))
+    best = "left" if move.both_arms else max(("left", "right"), key=lambda s: _side_score(turned(s), exercise))
     body = turned(best)
     ok = in_position(body, exercise)
     if not ok.any():
         raise FormCoachError(
-            f"I could not see anyone in a {move.title.lower()} position. Check --exercise, and film from the "
-            f"{'front' if move.front else 'side'} with your whole body in the frame.")
+            f"I could not see anyone in a {move.title.lower()} position. Check --exercise, and film from {move.film} "
+            "with your whole body in the frame.")
     back, forward = move.toward
     toward = np.nanmedian(body.points[ok, forward, 0] - body.points[ok, back, 0])
-    return turned(best, bool(not move.front and toward > 0))
+    return turned(best, bool(not move.both_arms and toward > 0))
 
 
 def _side_score(body, exercise):

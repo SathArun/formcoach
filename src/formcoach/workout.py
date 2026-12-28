@@ -6,12 +6,14 @@ from collections import defaultdict
 from . import FormCoachError, history
 from .exercises import EXERCISES
 from .fade import drop
+from .precheck import WrongView
 from .report import fixes
 
 VIDEOS = {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm"}
-MADE_HERE = re.compile(r"_coached(_v\d+)?$")
+MADE_HERE = re.compile(r"_(coached|best_worst)(_v\d+)?$")
 # Only ever a suggestion: the person confirms the exercise of every video.
-HINTS = {"curlfront": "curl-front", "frontcurl": "curl-front", "curl": "curl", "pushup": "pushup", "pressup": "pushup",
+HINTS = {"pressangle": "press-angle", "anglepress": "press-angle", "angledpress": "press-angle",
+         "curlfront": "curl-front", "frontcurl": "curl-front", "curl": "curl", "pushup": "pushup", "pressup": "pushup",
          "tricep": "triceps", "rdl": "rdl", "romanian": "rdl", "press": "press", "row": "row"}
 OTHER = ("bench", "leg", "chest")  # exercises formcoach does not know, with a familiar word in the name
 
@@ -44,23 +46,51 @@ def ask(found, person, say):
     for video in found:
         done, hint = history.scored_as(video, person), suggest(video.name)
         note = (f" (already scored as {done}; Enter = skip)" if done else f" (Enter = {hint})" if hint else "")
-        while True:
-            try:
-                answer = input(f"{video.name}{note}: ").strip().lower()
-            except EOFError:
-                raise FormCoachError("I need to ask which exercise each video is. Run this in a terminal where you can "
-                                     "type.") from None
-            if not answer:
-                answer = "s" if done else hint
-            elif answer.isdecimal() and 1 <= int(answer) <= len(names):
-                answer = names[int(answer) - 1]
-            if answer == "s":
-                break
-            if answer in EXERCISES:
-                out.append((video, answer))
-                break
-            say(f"Please type one of: {', '.join(names)}, or s to skip.")
+        exercise = _answer(f"{video.name}{note}: ", None if done else hint, bool(done), say)
+        if exercise:
+            out.append((video, exercise))
     return out
+
+
+def _answer(question, default, may_skip, say):
+    """The exercise typed, or None to skip. Enter means `default`, or skip if there is none and `may_skip`."""
+    names = list(EXERCISES)
+    while True:
+        try:
+            answer = input(question).strip().lower()
+        except EOFError:
+            raise FormCoachError("I need to ask which exercise each video is. Run this in a terminal where you can "
+                                 "type.") from None
+        if not answer:
+            answer = default or ("s" if may_skip else "")
+        elif answer.isdecimal() and 1 <= int(answer) <= len(names):
+            answer = names[int(answer) - 1]
+        if answer == "s":
+            return None
+        if answer in EXERCISES:
+            return answer
+        say(f"Please type one of: {', '.join(names)}, or s to skip.")
+
+
+def check(jobs, view, say):
+    """Look at every camera angle while the person is still here to correct an answer."""
+    say("\nChecking the camera angles...")
+    good, problems = [], []
+    for video, exercise in jobs:
+        while exercise:
+            try:
+                for note in view(video, exercise):
+                    say(f"{video.name}: {note}")
+                good.append((video, exercise))
+                break
+            except WrongView as e:
+                say(f"{video.name}: {e}")
+                exercise, problem = _answer("Another exercise, or Enter to leave this video out: ", None, True, say), e
+            except (FormCoachError, OSError) as e:
+                exercise, problem = None, e
+        else:
+            problems.append((video.name, problem))
+    return good, problems
 
 
 def score_all(jobs, score, say):

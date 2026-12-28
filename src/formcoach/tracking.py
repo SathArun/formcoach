@@ -5,7 +5,7 @@ from contextlib import contextmanager
 
 import numpy as np
 
-from .video import probe, read_frames, run_jobs
+from .video import open_video, probe, read_frames, run_jobs
 
 CHUNK = 300  # fixed, so the same video gives the same scores with any number of workers
 WARM_UP = 30  # frames each worker tracks before its own part, so the joins are not visible
@@ -47,6 +47,25 @@ def track(path, workers=4):
     # Fetch the model once, before the workers start, so they do not all download it.
     _download_model()
     return np.concatenate(run_jobs(_track_chunk, jobs, workers))
+
+
+def glimpse(path, first, last, count=24):
+    """Landmarks of a few frames spread over the video, in the same form as track()."""
+    import cv2
+    import mediapipe as mp
+
+    out = np.full((count, 33, 4), np.nan)
+    cap = open_video(path)
+    with _quiet(), mp.solutions.pose.Pose(static_image_mode=True, model_complexity=2) as pose:
+        for n, i in enumerate(np.linspace(first, last - 1, count).astype(int)):
+            cap.set(cv2.CAP_PROP_POS_FRAMES, int(i))  # close enough: which frame exactly does not matter here
+            ok, picture = cap.read()
+            found = pose.process(cv2.cvtColor(picture, cv2.COLOR_BGR2RGB)).pose_landmarks if ok else None
+            if found:
+                h, w = picture.shape[:2]
+                out[n] = [[p.x * w, p.y * h, p.z * w, p.visibility] for p in found.landmark]
+    cap.release()
+    return out
 
 
 def _download_model():

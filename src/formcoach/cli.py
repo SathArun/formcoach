@@ -8,7 +8,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import FormCoachError, __version__, history, settings, tracking, workout
+from . import FormCoachError, __version__, best_worst, chart, history, precheck, settings, tracking, workout
 from .analysis import analyze, check_height
 from .exercises import EXERCISES
 from .report import as_dict, as_text
@@ -23,6 +23,8 @@ def add_common(p):
     p.add_argument("--out", type=Path, metavar="FOLDER", help="where to save (default: next to the video)")
     p.add_argument("--limits", type=Path, metavar="FILE", help="your own scoring limits (TOML)")
     p.add_argument("--no-video", action="store_true", help="print the scores only")
+    p.add_argument("--best-worst", action="store_true",
+                   help="also make a short clip with your best and worst rep side by side")
     p.add_argument("--bench", metavar="DEG", help="seated press: how far the backrest leans back from upright, "
                    "in degrees (then remembered; 'off' forgets it)")
     p.add_argument("--workers", type=int, default=max(1, min(8, (os.cpu_count() or 2) // 2)),
@@ -62,12 +64,21 @@ def progress_parser():
     p = argparse.ArgumentParser(prog="formcoach progress", description="Show how your sets change over time.")
     p.add_argument("--exercise", choices=list(EXERCISES))
     p.add_argument("--person", default="me", metavar="NAME")
+    p.add_argument("--chart", type=Path, metavar="FILE", help="also save a picture of your scores over time (.png)")
     p.add_argument("--limits", type=Path, metavar="FILE", help="your own scoring limits (TOML)")
     return p
 
 
 def show_progress(args):
-    print(history.report(args.person, args.exercise, load_limits(args.limits)))
+    limits = load_limits(args.limits)
+    if args.chart and args.chart.suffix.lower() != ".png":
+        raise FormCoachError("The chart is a picture: use a file name that ends in .png.")
+    print(history.report(args.person, args.exercise, limits))
+    if args.chart:
+        args.chart.parent.mkdir(parents=True, exist_ok=True)
+        target = free_name(args.chart)
+        chart.picture(args.person, args.exercise, limits).save(target)
+        say(f"Chart saved: {target}")
 
 
 def remember(args, result):
@@ -125,13 +136,14 @@ def run_workout(args):
     if not jobs:
         say("Nothing to score.")
         return 0
+    jobs, problems = workout.check(jobs, lambda video, exercise: precheck.check(video, probe(video), exercise), say)
 
     def score(video, exercise):
         return run(parser().parse_args([str(video.absolute()), "--exercise", exercise], argparse.Namespace(
-            **{**vars(args), "height": height})))
+            **{**vars(args), "height": height, "checked": True})))
 
-    results, problems = workout.score_all(jobs, score, say)
-    print(workout.summary(results, problems))
+    results, failed = workout.score_all(jobs, score, say)
+    print(workout.summary(results, problems + failed))
     return 0 if results else 1
 
 
@@ -149,6 +161,9 @@ def run(args):
     if not 0 <= first < min(last, info.frames):
         raise FormCoachError(f"--start and --end must be inside the video (0 to {info.frames / info.fps:.1f} s).")
     height, bench = fill_in(args, bench)
+    if not getattr(args, "checked", False):
+        for note in precheck.check(args.video, info, args.exercise, first, last):
+            say(f"Note: {note}")
     say(f"Tracking {info.frames} frames...")
     began = time.time()
     marks = tracking.track(args.video, workers=max(1, args.workers))
@@ -181,6 +196,10 @@ def run(args):
         say("Drawing the video...")
         target = folder / f"{safe_stem(args.video)}_coached.mp4"
         say(f"Video saved: {render(args.video, result, target, args.workers)}")
+    if args.best_worst:
+        made = best_worst.make(args.video, result, folder / f"{safe_stem(args.video)}_best_worst.mp4")
+        say(f"Best and worst rep saved: {made}" if made else
+            "No best and worst clip: it needs two full reps with different scores.")
     say(f"Done in {time.time() - began:.0f} s.")
     return result
 

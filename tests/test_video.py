@@ -159,3 +159,12 @@ def test_command_line_saves_progress_unless_told_not_to(tmp_path, monkeypatch, c
     make_clip(tmp_path / "set2.mp4", len(marks), shift=3)
     assert cli.main([str(tmp_path / "set2.mp4"), *base[1:], "--date", "2026-12-05"]) == 0
     assert "2026-12-01" in capsys.readouterr().out  # compared with the last set
+
+
+def test_the_quick_look_reads_a_real_file_and_prints_no_noise(tmp_path, capfd):
+    from conftest import real_glimpse
+
+    clip = make_clip(tmp_path / "empty.mp4", 40)
+    marks = real_glimpse(clip, 5, 40, count=4)
+    assert marks.shape == (4, 33, 4) and np.isnan(marks).all()
+    assert "W0000" not in capfd.readouterr().err

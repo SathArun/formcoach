@@ -6,13 +6,13 @@ import numpy as np
 
 from . import FormCoachError
 from .exercises import EXERCISES
-from .pose import HIP, MAIN, SHOULDER, Body, smooth
+from .pose import ELBOW, SHOULDER, WRIST, Body, angle, smooth
+from .precheck import check_view, outside
 from .scale import cm_per_pixel
 from .scoring import load_limits, score_reps
 from .setfinder import find_turns, pick_side, split_reps
 
-# Shoulder width / torso length. Real side views measured up to 0.28 and a front view 0.62.
-SIDE_ON = 0.45
+UNEVEN = 10  # degrees between the left and right lockout worth mentioning
 
 
 @dataclass
@@ -65,34 +65,37 @@ def analyze(landmarks, fps, width, height, exercise, height_cm, cm_per_px=None, 
         del limits["pad"]
     body = pick_side(smooth(landmarks, fps), fps, width, height, exercise)
     turns, a, b = find_turns(body, exercise, window)
-    _check_view(body, turns, exercise)
+    check_view(body.points[turns[0] : turns[-1] + 1], exercise)
     if cm_per_px is None:
-        scale, source = cm_per_pixel(body, height_cm, a, b)
+        scale, source = cm_per_pixel(body, height_cm, a, b, EXERCISES[exercise].both_arms)
     else:
         scale, source = cm_per_px, "given by you"
     reps, heights, speed, a, b = split_reps(body, exercise, scale, window)
     score_reps(body, exercise, reps, scale, limits, bench)
     warnings = _warnings(body, reps, fps) + _blind_spots(exercise, bench)
+    if exercise == "press-angle":
+        warnings += _uneven_lockout(body, reps)
     return Result(exercise, body, reps, heights, speed, a, b, scale, source, limits, warnings, bench)
 
 
-def _check_view(body, turns, exercise):
-    p = body.points[turns[0] : turns[-1] + 1]
-    wide = np.nanmedian(np.abs(p[:, SHOULDER, 0] - p[:, SHOULDER + 1, 0]))
-    torso = np.nanmedian(np.linalg.norm(p[:, SHOULDER] - p[:, HIP], axis=1))
-    from_front = wide > SIDE_ON * torso
-    if EXERCISES[exercise].front and not from_front:
-        raise FormCoachError("This looks like a side view. Use --exercise curl for it, or film from the front.")
-    if from_front and not EXERCISES[exercise].front:
-        hint = " For a curl filmed from the front, use --exercise curl-front." if exercise == "curl" else ""
-        raise FormCoachError("This looks like a front, back or angled view. Film from the side, with the working arm "
-                             "nearest the camera." + hint)
+def _uneven_lockout(body, reps):
+    """A straight arm looks straight from every angle, so one elbow that stays bent is worth a remark."""
+    p = body.points
+    elbows = [angle(p[:, SHOULDER + k], p[:, ELBOW + k], p[:, WRIST + k]) for k in (0, 1)]
+    left, right = (np.median([np.nanmax(e[r.end : r.after + 1]) for r in reps]) for e in elbows)
+    if not abs(left - right) >= UNEVEN:
+        return []
+    return [f"Your arms do not lock out evenly: at the top your left elbow reaches {left:.0f}° and your right "
+            f"{right:.0f}°."]
 
 
 def _blind_spots(exercise, bench):
     """What this view cannot tell, so a high score is not misread."""
     if exercise == "curl-front":
         return ["From the front I cannot see torso swing, elbows drifting forward or elbow angles. Do not compare "
+                "this score with a side view."]
+    if exercise == "press-angle":
+        return ["From this angle I cannot see your back on the pad or the weight over your shoulders. Do not compare "
                 "this score with a side view."]
     if exercise == "press" and bench is None:
         return ["I did not score your back on the pad. Add --bench with the backrest's lean in degrees "
@@ -102,9 +105,7 @@ def _blind_spots(exercise, bench):
 
 def _warnings(body, reps, fps):
     out = []
-    p = body.points[reps[0].start : reps[-1].end + 1][:, MAIN]
-    outside = (p[..., 0] < 0) | (p[..., 0] >= body.width) | (p[..., 1] < 0) | (p[..., 1] >= body.height)
-    if outside.any(1).mean() > 0.1:
+    if outside(body, slice(reps[0].start, reps[-1].end + 1)).mean() > 0.1:
         out.append("Part of your body is outside the frame, so some numbers are guesses. Film from further back.")
     if body.seen[reps[0].start : reps[-1].end + 1].mean() < 0.7:
         out.append("Parts of your body are hard to see, so treat these numbers as approximate.")

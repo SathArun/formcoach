@@ -9,7 +9,7 @@ import numpy as np
 from scipy.signal import savgol_filter
 
 from . import FormCoachError
-from .pose import ANKLE, EAR, ELBOW, HEEL, HIP, SHOULDER, TOE, WRIST, incline
+from .pose import ANKLE, EAR, ELBOW, HEEL, HIP, SHOULDER, TOE, WRIST, angle, incline
 
 MOST = 8  # points a check can cost
 SCORING = 2  # raise this when scores stop being comparable with older ones
@@ -103,7 +103,7 @@ def score(values, limits):
 def score_reps(body, exercise, reps, cm_per_px, limits, bench=None):
     measure = {"curl": _curl, "row": _row, "rdl": _rdl, "triceps": _triceps, "curl-front": _curl_front,
                "pushup": lambda rec, rep, *a: _pushup(rec, rep, *a, rep is reps[0]),
-               "press": lambda *a: _press(*a, bench)}[exercise]
+               "press-angle": _press_angle, "press": lambda *a: _press(*a, bench)}[exercise]
     for rep in reps:
         measure(_Rec(rep, body, cm_per_px), rep, body, cm_per_px)
         rep.grades = {key: grade(rep.values.get(key), limit) for key, limit in limits.items()}
@@ -229,6 +229,18 @@ def _press(rec, rep, body, cm, bench):
         rec.at("pad", None, rep.end)
     else:
         rec.worst("pad", np.maximum(0, a["torso"][rec.during] - bench))
+    rec.at("lowering", rep.phases["lowering"], rep.turn_in)
+
+
+def _press_angle(rec, rep, body, cm):
+    p = body.points
+    far = angle(p[:, SHOULDER + 1], p[:, ELBOW + 1], p[:, WRIST + 1])
+    rec.straightest("lockout", (body.angles["elbow"] + far) / 2)
+    above = ((p[:, EAR, 1] - p[:, WRIST, 1]) + (p[:, EAR + 1, 1] - p[:, WRIST + 1, 1])) / 2 * cm
+    rec.at("depth", max(0, np.nanmin(above[rec.during])), rep.turn_out)
+    tilt = np.maximum(np.abs(incline(p[:, ELBOW], p[:, WRIST])), np.abs(incline(p[:, ELBOW + 1], p[:, WRIST + 1])))
+    rec.at("forearm", np.nanmedian(tilt[rep.turn_in : rep.turn_out + 1]), rep.turn_out)
+    rec.moved("torso", body.angles["torso_mid"])
     rec.at("lowering", rep.phases["lowering"], rep.turn_in)
 
 

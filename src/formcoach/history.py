@@ -92,7 +92,7 @@ def save(result, video, when, person):
     write_json(path(), {"version": 1, "sets": sets})
 
 
-def _older(entry):
+def is_older(entry):
     """Scored with hard cutoffs, before version 0.3, so the score cannot be compared with newer ones."""
     return entry.get("scoring", 1) != SCORING
 
@@ -100,7 +100,7 @@ def _older(entry):
 def previous(person, exercise, when):
     """The last set of this exercise before `when` that was scored the same way, or None."""
     older = [s for s in load() if s["person"] == person and s["exercise"] == exercise
-             and not _older(s) and s["when"] < when.isoformat(timespec="seconds")]
+             and not is_older(s) and s["when"] < when.isoformat(timespec="seconds")]
     return older[-1] if older else None
 
 
@@ -115,9 +115,9 @@ def report(person, exercise=None, limits=None):
         mine = [s for s in sets if s["exercise"] == name]
         lines = [f"{EXERCISES[name].title}: {len(mine)} set{'s' if len(mine) > 1 else ''}", "",
                  f"{'Date':<12}{'Score':<8}{'Reps':<6}Video"]
-        shown = lambda s: f"{s['score']:.0f}{'*' if _older(s) else ''}"
+        shown = lambda s: f"{s['score']:.0f}{'*' if is_older(s) else ''}"
         lines += [f"{s['when'][:10]:<12}{shown(s):<8}{s['reps']:<6}{s['video']}" for s in mine]
-        if any(map(_older, mine)):
+        if any(map(is_older, mine)):
             lines += ["* From an older scoring method: do not compare this score with the others. Score the video "
                       "again to update it."]
         lines += ["", *(_changes(mine[0], mine[-1], limits[name]) if len(mine) > 1
@@ -126,8 +126,8 @@ def report(person, exercise=None, limits=None):
     return "\n\n".join(blocks)
 
 
-def _changes(first, last, limits):
-    """Averages of the first and latest set, for every check that was off in either."""
+def changes(first, last, limits):
+    """(limit, first average, latest average, word) for every check that was off in either set."""
     out = []
     for key, limit in limits.items():
         a, b = first["values"].get(key), last["values"].get(key)
@@ -135,7 +135,13 @@ def _changes(first, last, limits):
             continue
         gain = (b - a) * (1 if limit.bigger_is_better else -1)
         word = "about the same" if abs(gain) < SAME[limit.unit] else "better" if gain > 0 else "worse"
-        out.append(f"  {limit.name:<26}{limit.show(a):>8} -> {limit.show(b):<9}{word} (aim {limit.aim})")
+        out.append((limit, a, b, word))
+    return out
+
+
+def _changes(first, last, limits):
+    out = [f"  {limit.name:<26}{limit.show(a):>8} -> {limit.show(b):<9}{word} (aim {limit.aim})"
+           for limit, a, b, word in changes(first, last, limits)]
     if not out:
         return ["Every check was good on average in both the first and the latest set."]
     return ["From the first set to the latest, on average:", *out]

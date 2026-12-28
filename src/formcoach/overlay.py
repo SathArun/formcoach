@@ -27,6 +27,7 @@ LIMBS = {
     "rdl": {"hinge": "torso", "knee": "leg", "midfoot": "fore", "head": "neck", "lockout": "torso", "lean": "torso",
             "lowering": "fore"},
     "press": {"lockout": "arm", "depth": "fore", "stack": "upper", "pad": "torso", "lowering": "fore"},
+    "press-angle": {"lockout": "arm", "depth": "fore", "forearm": "fore", "torso": "torso", "lowering": "fore"},
     "triceps": {"stretch": "arm", "lockout": "arm", "upper_arm": "upper", "torso": "torso", "squeeze": "fore",
                 "lowering": "fore"},
     "curl-front": {"reach": "fore", "flare": "upper", "level": "fore", "lean": "torso", "shoulder": "torso",
@@ -50,6 +51,8 @@ ORDER = {
             "lift": ["knee", "lowering", "midfoot", "head", "lockout", "lean"]},
     "press": {"lowering": ["lowering", "pad", "stack"], "turn": ["pad", "depth", "lowering"],
               "lift": ["pad", "lockout", "stack"]},
+    "press-angle": {"lowering": ["lowering", "torso", "forearm"], "turn": ["depth", "forearm", "lowering"],
+                    "lift": ["lockout", "torso", "forearm"]},
     "triceps": {"lowering": ["lowering", "upper_arm", "stretch"], "turn": ["stretch", "upper_arm", "lowering"],
                 "lift": ["lockout", "upper_arm", "torso", "squeeze", "lowering"]},
     "curl-front": {"lift": ["flare", "level", "lean", "shoulder", "squeeze"], "turn": ["squeeze", "reach", "level"],
@@ -155,8 +158,8 @@ class Overlay:
         e, ex = angles["elbow"][i], self.r.exercise
         if np.isnan(p[SHOULDER]).any() or np.isnan(start[SHOULDER]).any() or np.isnan(e):
             return None
-        if ex == "curl-front":
-            return self._good_front_curl(start, i)
+        if self.move.both_arms:
+            return self._good_from_front(start, i)
         hip, shoulder, knee, ankle, head = (start[j] for j in (HIP, SHOULDER, KNEE, ANKLE, EAR))
         if ex == "curl":
             knee = ankle + (start[KNEE] - ankle) / np.linalg.norm(start[KNEE] - ankle) * s["shin"]
@@ -205,14 +208,22 @@ class Overlay:
         return [(shoulder, hip, 0.42), (hip, knee, 0.3), (knee, ankle, 0.2), (shoulder, elbow, 0.2),
                 (elbow, wrist, 0.15), (shoulder, head, 0.2)], head
 
-    def _good_front_curl(self, start, i):
+    def _good_from_front(self, start, i):
         middle = lambda j: (start[j] + start[j + 1]) / 2
-        t = np.clip(self.r.height[i] / self.top, 0, 1)
+        t, s = np.clip(self.r.height[i] / self.top, 0, 1), self.size
+        wide = min(1, abs(start[SHOULDER, 0] - start[SHOULDER + 1, 0]) / (0.65 * s["torso"]))
         lines = [(middle(SHOULDER), middle(HIP), 0.42), (middle(SHOULDER), middle(EAR), 0.2),
                  (start[SHOULDER], start[SHOULDER + 1], 0.2)]
         for k in (0, 1):
             joints = (SHOULDER, ELBOW, WRIST, HIP, KNEE, ANKLE)
             shoulder, elbow, wrist, hip, knee, ankle = (start[j + k] for j in joints)
+            if self.r.exercise == "press-angle":
+                out = up(110 * (1 - t)) * s["upper"]  # sideways the arm looks shorter, as the shoulders do
+                side = np.sign(shoulder[0] - middle(SHOULDER)[0]) * wide
+                elbow = shoulder + [out[0] * side, out[1]]
+                lines += [(shoulder, hip, 0.2), (hip, knee, 0.24), (knee, ankle, 0.17), (shoulder, elbow, 0.2),
+                          (elbow, elbow + up(0) * s["fore"], 0.15)]
+                continue
             hand = elbow + [wrist[0] - elbow[0], np.cos(np.pi * t) * np.linalg.norm(wrist - elbow)]
             lines += [(shoulder, hip, 0.2), (hip, knee, 0.24), (knee, ankle, 0.17), (shoulder, elbow, 0.2),
                       (elbow, hand, 0.15)]
@@ -251,7 +262,7 @@ class Overlay:
         for a, b in FAR_BONES:
             cv2.line(picture, self._spot(p[a]), self._spot(p[b]), (170, 170, 170), 1, cv2.LINE_AA)
         bones, joints = BONES, JOINTS
-        if self.move.front:  # both sides are equally close to the camera
+        if self.move.both_arms:  # both sides are equally close to the camera
             both = [x for x in BONES if EAR not in x[:2]]
             bones = both + [(a + 1, b + 1, names) for a, b, names in both]
             joints = [j + k for j in JOINTS if j != EAR for k in (0, 1)]
@@ -270,11 +281,23 @@ class Overlay:
 
     # The whole frame ----------------------------------------------------------------
 
+    def _fit(self, picture):
+        shrink = cv2.INTER_AREA if self.k < 1 else cv2.INTER_LINEAR
+        return cv2.resize(picture, (self.w, self.h), interpolation=shrink)
+
+    def person(self, picture, i, k):
+        """Only the picture with the outline and skeleton, as part of rep number k."""
+        picture, i, rep = self._fit(picture), min(i, len(self.points) - 1), self.r.reps[k]
+        inside = rep.start <= i <= rep.end
+        if inside:
+            self._outline(picture, rep, i)
+        self._skeleton(picture, i, self.known(rep, min(i, rep.end)) if i >= rep.start else {})
+        return picture
+
     def draw(self, picture, i):
         r, reps = self.r, self.r.reps
         i = min(i, len(self.points) - 1)
-        shrink = cv2.INTER_AREA if self.k < 1 else cv2.INTER_LINEAR
-        picture = cv2.resize(picture, (self.w, self.h), interpolation=shrink)
+        picture = self._fit(picture)
         k, done = self.rep_at(i), i > self.finish
         active = k is not None and not done
         rep = reps[k] if active else None
