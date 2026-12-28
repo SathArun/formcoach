@@ -73,6 +73,46 @@ def font(size, bold=True):
         return ImageFont.truetype(f, size)
 
 
+@lru_cache(4096)
+def text_width(text, size, bold=True):
+    return font(size, bold).getlength(text)
+
+
+class Pen:
+    """Writes down what to draw on one part of the frame, and only draws it when it differs from the frame before.
+
+    Most of the panel stays the same from one frame to the next, and drawing it is the slow part.
+    """
+
+    def __init__(self, left, top, right, bottom):
+        self.box, self.todo, self.done, self.image = (left, top, right, bottom), [], None, None
+
+    def add(self, shape, where, *args, **kw):
+        """`shape` is a method of ImageDraw, `where` is in pixels of the whole frame."""
+        self.todo.append((shape, where, args, tuple(kw.items())))
+
+    def _paint(self, picture):
+        left, top = self.box[:2]
+        page = Image.fromarray(cv2.cvtColor(picture, cv2.COLOR_BGR2RGB))
+        draw = ImageDraw.Draw(page)
+        for shape, where, args, kw in self.todo:
+            moved = tuple(v - (top if n % 2 else left) for n, v in enumerate(where))
+            getattr(draw, shape)(moved, *args, **dict(kw))
+        return cv2.cvtColor(np.asarray(page), cv2.COLOR_RGB2BGR)
+
+    def put(self, canvas, blank=None):
+        """Draw on the canvas: over `blank` if that never changes, else over what is there now."""
+        left, top, right, bottom = self.box
+        here = np.s_[top:bottom, left:right]
+        if blank is None:
+            if self.todo:
+                canvas[here] = self._paint(canvas[here])
+        elif self.todo != self.done:
+            self.image = canvas[here] = self._paint(blank[here])
+            self.done = self.todo
+        self.todo = []
+
+
 def color_of(score):
     return COLORS[0 if score >= 90 else 1 if score >= 75 else 2]
 
@@ -90,6 +130,18 @@ class Overlay:
         self.band = 110 if self.tall else 84
         self.H = max(self.h + self.band, 1390 if self.tall else 804)
         self.H += self.H % 2
+        self.blank = np.full((self.H, self.w + PANEL, 3), (26, 20, 18), np.uint8)
+        self.canvas = self.blank.copy()  # used again for every frame
+        x, y = self.w + 24, self.band
+        self.right = right = self.w + PANEL - 24
+        self.chart = left, top, wide, tall = (x, y + (430 if self.tall else 236), right - x, 170 if self.tall else 108)
+        end = self.w + PANEL
+        chips = y + (228 if self.tall else 180)
+        self.parts = {"banner": Pen(0, 0, end, y + 1), "header": Pen(self.w, y + 1, end, chips),
+                      "chips": Pen(self.w, chips, end, top),
+                      "checks": Pen(self.w, top + tall + 6, end, self.H)}
+        self.over_chart = Pen(left, top, left + wide, top + 34)
+        self.over_picture = Pen(0, y + self.h - 50, self.w, y + self.h)
         self.points = body.points * self.k
         self.move = EXERCISES[result.exercise]
         self.lowers_first = self.move.lowers_first
@@ -280,9 +332,14 @@ class Overlay:
     def _outline(self, picture, rep, i):
         edges, _ = cv2.findContours(self.outline_mask(picture.shape[:2], rep, i), cv2.RETR_EXTERNAL,
                                     cv2.CHAIN_APPROX_NONE)
-        drawn = picture.copy()
-        cv2.drawContours(drawn, edges, -1, (255, 255, 255), 3, cv2.LINE_AA)
-        cv2.addWeighted(drawn, 0.5, picture, 0.5, 0, picture)
+        if not edges:
+            return
+        x, y, w, h = cv2.boundingRect(np.concatenate(edges))
+        left, top = max(0, x - 4), max(0, y - 4)  # only this part changes; the line is 3 wide
+        part = picture[top : y + h + 4, left : x + w + 4]
+        drawn = part.copy()
+        cv2.drawContours(drawn, edges, -1, (255, 255, 255), 3, cv2.LINE_AA, offset=(-left, -top))
+        cv2.addWeighted(drawn, 0.5, part, 0.5, 0, part)
 
     def _skeleton(self, picture, i, now):
         p = self.points[i]
@@ -339,13 +396,12 @@ class Overlay:
             self._outline(picture, rep, i)
         tracked = self._skeleton(picture, i, now)
 
-        canvas = np.full((self.H, self.w + PANEL, 3), (26, 20, 18), np.uint8)
-        canvas[self.band : self.band + self.h, : self.w] = picture
-        x, y, right = self.w + 24, self.band, self.w + PANEL - 24
-        chart = (x, y + (430 if self.tall else 236), right - x, 170 if self.tall else 108)
+        canvas = self.canvas
+        canvas[self.band + 1 : self.band + self.h, : self.w] = picture[1:]  # the banner covers the first row
+        x, y, right, chart = self.w + 24, self.band, self.right, self.chart
+        strip = np.s_[chart[1] : chart[1] + chart[3] + 6, self.w :]  # the line can stick out of its box a little
+        canvas[strip] = self.blank[strip]
         self._chart(canvas, chart, i, done)
-        page = Image.fromarray(canvas[:, :, ::-1])
-        self.pen = ImageDraw.Draw(page)
 
         if done:
             line, g = f"Set done. Average score {r.average:.0f}/100", None
@@ -353,26 +409,36 @@ class Overlay:
             line, g = self.cue(k, i)
         else:
             line, g = "Get set", None
+        self.pen = self.parts["banner"]
         self._banner(line, g)
+        self.pen = self.parts["header"]
         self._header(x, right, y, i, k, rep, now, done)
+        self.pen = self.parts["chips"]
         self._chips(x, right, y, i, k, active)
+        self.pen = self.over_chart
         self._text(chart[0] + 8, chart[1] + 3, f"{self.move.follows} height", 19, GRAY, False)
         if active and not np.isnan(r.height[i]):
             self._text(right - 8, chart[1] + 3, f"{r.height[i]:.0f} cm", 20, at="ra")
+        self.pen = self.parts["checks"]
         self._checks(x, right, chart[1] + chart[3] + 14, now, reps[k - 1] if active and k else None, done)
+        self.pen = self.over_picture
         if not tracked and not done:
             self._text(20, self.band + self.h - 46, "Not tracked: not fully visible", 24)
-        return np.asarray(page)[:, :, ::-1].copy()
+        for part in self.parts.values():
+            part.put(canvas, self.blank)
+        self.over_chart.put(canvas)
+        self.over_picture.put(canvas)
+        return canvas.copy()
 
     def _text(self, x, y, text, size, color=WHITE, bold=True, at="la", fit=None):
-        while fit and size > 12 and self.pen.textlength(text, font=font(size, bold)) > fit:
+        while fit and size > 12 and text_width(text, size, bold) > fit:
             size -= 1
-        self.pen.text((x, y), text, font=font(size, bold), fill=color, anchor=at)
+        self.pen.add("text", (x, y), text, font=font(size, bold), fill=color, anchor=at)
 
     def _banner(self, line, g):
         width = self.w + PANEL
-        self.pen.rectangle((0, 0, width, self.band), fill=(30, 33, 40))
-        self.pen.rectangle((0, 0, 14, self.band), fill=COLORS[g])
+        self.pen.add("rectangle", (0, 0, width, self.band), fill=(30, 33, 40))
+        self.pen.add("rectangle", (0, 0, 14, self.band), fill=COLORS[g])
         self._text(36, self.band / 2, line, 48, WHITE if g is None else COLORS[g], at="lm", fit=width - 60)
 
     def _header(self, x, right, y, i, k, rep, now, done):
@@ -407,8 +473,8 @@ class Overlay:
         for n, j in enumerate(range(first, min(len(reps), first + rows * per))):
             rep, known = reps[j], i >= reps[j].end
             left, top = x + n % per * wide, y + n // per * tall
-            self.pen.rounded_rectangle((left, top, left + wide - 8, top + tall - 10), 10, fill=(44, 48, 58),
-                                       outline=(255, 255, 255) if active and j == k else None, width=3)
+            self.pen.add("rounded_rectangle", (left, top, left + wide - 8, top + tall - 10), 10, fill=(44, 48, 58),
+                         outline=(255, 255, 255) if active and j == k else None, width=3)
             text = f"{rep.score}{'*' if rep.partial else ''}" if known else "-"
             color, middle = color_of(rep.score) if known else DARK, left + wide / 2 - 4
             if self.tall:
@@ -448,7 +514,7 @@ class Overlay:
             g = shown[1] if shown else None
             color = tuple(int(c * 0.5 + 14) for c in COLORS[g]) if faded else COLORS[g]
             value = limit.show(shown[0]) if shown else ""
-            room = right - x - 48 - self.pen.textlength(value, font=font(36 if big else 30))
+            room = right - x - 48 - text_width(value, 36 if big else 30)
             self._text(x + 14, middle, MARKS[g], 30 if big else 25, color, at="mm")
             self._text(x + 38, middle - (13 if big else 10), limit.name, 26 if big else 22,
                        (140, 145, 155) if faded else WHITE, at="lm", fit=room)
@@ -458,7 +524,7 @@ class Overlay:
             y += each
         left = x
         for g, name in ((0, "good"), (1, "slightly off"), (2, "bad")):
-            self.pen.ellipse((left, self.H - 25, left + 12, self.H - 13), fill=COLORS[g])
+            self.pen.add("ellipse", (left, self.H - 25, left + 12, self.H - 13), fill=COLORS[g])
             self._text(left + 18, self.H - 30, name, 16, GRAY, False)
-            left += 34 + self.pen.textlength(name, font=font(16, False))
+            left += 34 + text_width(name, 16, False)
         self._text(left, self.H - 30, "white outline = good form", 16, GRAY, False, fit=right - left)

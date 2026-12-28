@@ -135,7 +135,7 @@ def writer(target, fps):
                  "-s", f"{w}x{h}", "-r", f"{fps}", "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
                  "-threads", "2", "-pix_fmt", "yuv420p", "-video_track_timescale", "90000", str(target)],
                 stdin=subprocess.PIPE)
-        pipe.stdin.write(picture.tobytes())
+        pipe.stdin.write(np.ascontiguousarray(picture))
 
     try:
         yield write

@@ -92,3 +92,14 @@ def test_the_live_score_ends_at_the_score_of_the_rep():
     result = analyze(synth.curl(3, lower=2.2, drift=18), 30, 720, 1280, "curl", 165)
     overlay, rep = Overlay(result), result.reps[1]
     assert overlay.live_score(overlay.known(rep, rep.after)) == rep.score < 100
+
+
+@pytest.mark.parametrize("exercise", ["curl", "pushup"])
+def test_a_frame_looks_the_same_whatever_was_drawn_before_it(exercise):
+    marks = getattr(synth, exercise)(3)
+    marks[40:44] = np.nan  # not tracked for a moment
+    result = analyze(marks, 30, 720, 1280, exercise, 165)
+    used, picture = Overlay(result), np.full((1280, 720, 3), 90, np.uint8)
+    for i in [*range(0, len(marks), 7), 42, 10]:
+        seen = used.draw(picture.copy(), i)
+        assert np.array_equal(seen, Overlay(result).draw(picture.copy(), i)), i
