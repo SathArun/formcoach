@@ -5,7 +5,7 @@ import pytest
 import synth
 from test_workout import gym  # noqa: F401  the made-up folder
 
-from formcoach import FormCoachError, cli, history, tracking
+from formcoach import FormCoachError, cli, history, precheck, tracking
 from formcoach.precheck import WrongView, look
 
 
@@ -70,6 +70,25 @@ def test_in_a_folder_enter_gives_up_on_a_bad_view(gym, monkeypatch):  # noqa: F8
     monkeypatch.setattr(tracking, "glimpse", lambda *a, **k: some(synth.curl_front(5)))
     code, said, _ = gym("", "")
     assert code == 1 and "Not scored: a curl.mp4" in said and history.load() == []
+
+
+def test_several_videos_are_checked_for_the_window(monkeypatch, capsys, tmp_path):
+    import json
+    import types
+
+    monkeypatch.setattr(precheck, "probe", lambda path: types.SimpleNamespace(frames=100, width=720, height=1280))
+    monkeypatch.setattr(tracking, "glimpse", lambda path, *a, **k: some(
+        synth.curl_front(5) if path.name == "front.mp4" else synth.curl(5)))
+    precheck.main(["curl", "front.mp4", "curl", "side.mp4"])
+    front, side = map(json.loads, capsys.readouterr().out.splitlines())
+    assert front[0] == "front.mp4" and "--exercise curl-front" in front[1] and side == ["side.mp4", None, []]
+
+
+def test_a_video_that_cannot_be_read_does_not_stop_the_check(capsys, tmp_path):
+    import json
+
+    precheck.main(["curl", str(tmp_path / "none.mp4")])
+    assert "not found" in json.loads(capsys.readouterr().out)[1]
 
 
 def test_errors_are_ordinary_formcoach_errors():

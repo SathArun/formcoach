@@ -1,5 +1,6 @@
 """The window, and the background command behind it."""
 
+import datetime as dt
 import json
 import queue
 import subprocess
@@ -13,9 +14,10 @@ import pytest
 from formcoach import FormCoachError, chart, cli, history, settings, window
 from formcoach.exercises import EXERCISES
 from formcoach.job import CLIP, NO_CLIP, SAVED, Job, Outcome, command
-from formcoach.window import LABELS, read_form, read_span
+from formcoach.window import LABELS, read_day, read_form, read_span
 
 PRESS = next(label for label, name in LABELS.items() if name == "press")
+FRONT = next(label for label, name in LABELS.items() if name == "curl-front")
 CURL = next(label for label, name in LABELS.items() if name == "curl")
 
 
@@ -69,6 +71,21 @@ def test_only_part_of_a_video_can_be_asked_for():
     assert (args.start, args.end) == (5, 65.5)
     args = cli.parser().parse_args(command("a.mp4", "curl", 165, start=0.0))
     assert (args.start, args.end) == (0, None)
+
+
+def test_date_folder_and_not_saving_reach_the_command():
+    args = cli.parser().parse_args(command("a.mp4", "curl", 165, save=False, out=Path("my out"),
+                                           date=dt.date(2026, 12, 1)))
+    assert args.no_history and args.out == Path("my out") and args.date == dt.datetime(2026, 12, 1)
+    args = cli.parser().parse_args(command("a.mp4", "curl", 165))
+    assert (args.no_history, args.out, args.date) == (False, None, None)
+
+
+def test_a_date_is_read_or_explained():
+    assert read_day(" 2026-12-01 ") == dt.date(2026, 12, 1) and read_day(" ") is None
+    for typed in ("yesterday", "2026-13-01", str(dt.date.today() + dt.timedelta(days=1))):
+        with pytest.raises(FormCoachError, match="date"):
+            read_day(typed)
 
 
 @pytest.mark.parametrize("typed, seconds", [
@@ -243,7 +260,7 @@ def win():
     settings.save("me", height=165, bench=15)
     settings.save("Sam", height=180)
     try:
-        w = app.Window(start_job=FakeJob, start_look=FakeJob)
+        w = app.Window(start_job=FakeJob, start_look=FakeJob, start_check=FakeJob)
     except tk.TclError as e:
         if not sys.platform.startswith("linux"):
             raise
@@ -386,6 +403,53 @@ def test_start_and_end_are_sent_and_forgotten_with_the_next_video(win):
     assert page.first.get() == page.last.get() == ""
 
 
+def test_the_date_of_the_video_is_shown_and_only_sent_when_changed(win, monkeypatch):
+    monkeypatch.setattr(history, "recorded", lambda video: dt.datetime(2026, 12, 20, 18, 30))
+    page = win.score
+    options = begin(win).options
+    assert page.date.get() == "2026-12-20" and "--date" not in " ".join(options)  # the command knows the time as well
+    win.stop()
+    win.listen()
+    page.date.set("2026-12-19")
+    page.start()
+    assert "--date=2026-12-19" in win.job.options
+
+
+def test_a_wrong_date_stops_before_scoring(win):
+    page = win.score
+    page.pick("set.mp4")
+    page.choose_exercise(CURL)
+    page.date.set("soon")
+    page.start()
+    assert win.job is None and "date" in win.status.cget("text")
+
+
+def test_sets_are_saved_unless_the_tick_is_taken_away(win):
+    assert "--no-history" not in begin(win).options
+    assert not usable(win.keep)
+    win.stop()
+    win.listen()
+    win.keep.toggle()
+    win.score.start()
+    assert "--no-history" in win.job.options
+
+
+def test_videos_can_go_to_another_folder_and_back(win, tmp_path, monkeypatch):
+    from formcoach import app
+
+    monkeypatch.setattr(app.filedialog, "askdirectory", lambda **k: str(tmp_path))
+    win.place(app.ELSEWHERE)
+    assert win.where.get() == tmp_path.name and f"--out={tmp_path}" in begin(win).options and not usable(win.where)
+    win.stop()
+    win.listen()
+    monkeypatch.setattr(app.filedialog, "askdirectory", lambda **k: "")  # cancelled: keeps the folder
+    win.place(app.ELSEWHERE)
+    assert win.where.get() == tmp_path.name and win.out == tmp_path
+    win.place(app.BESIDE)
+    win.score.start()
+    assert "--out" not in " ".join(win.job.options)
+
+
 def test_a_wrong_start_stops_before_scoring(win):
     page = win.score
     page.pick("set.mp4")
@@ -440,6 +504,107 @@ def fill(win, tmp_path, *names):
     return win.workout
 
 
+def go(win, problems=None):
+    """Press Start and let the check of the camera angles say what is wrong with which video."""
+    page = win.workout
+    page.start()
+    if win.job and "--exercise" not in win.job.options:
+        for row in list(page.queue):
+            wrong = (problems or {}).get(row.video.name)
+            win.job.events.put(("report", json.dumps([str(row.video), wrong, []])))
+        win.job.says()
+        win.listen()
+
+
+def test_all_angles_are_checked_before_the_first_set(win, tmp_path):
+    page = fill(win, tmp_path, "a.mp4", "b.mp4")
+    for row in page.rows:
+        row.choose(CURL)
+    page.start()
+    a, b = page.rows
+    assert win.job.options == ["curl", str(a.video), "curl", str(b.video)] and "Checking" in b.said.cget("text")
+    win.job.events.put(("report", json.dumps([str(a.video), None, ["Part of your body seems to be outside."]])))
+    win.job.events.put(("report", json.dumps([str(b.video), "A front view. Use --exercise curl-front for it.", []])))
+    win.listen()
+    assert "outside" in a.said.cget("text") and not usable(a.menu)
+    assert "Curl, filmed from the front" in b.said.cget("text") and usable(b.menu)  # said at once, not after the others
+    win.job.says()
+    win.listen()
+    assert str(a.video) in win.job.options and "--exercise" in win.job.options
+
+
+def test_a_wrong_angle_can_be_corrected_while_the_others_are_scored(win, tmp_path):
+    page = fill(win, tmp_path, "a.mp4", "b.mp4")
+    for row in page.rows:
+        row.choose(CURL)
+    go(win, {"b.mp4": "A front view."})
+    a, b = page.rows
+    b.choose(PRESS)
+    b.choose(FRONT)  # changed again: still scored once
+    b.weight.set("12")
+    win.job.scores(tmp_path)
+    win.listen()
+    assert str(b.video) in win.job.options and "curl-front" in win.job.options and "--weight=12" in win.job.options
+    assert not usable(b.menu)
+    win.job.scores(tmp_path)
+    win.listen()
+    assert win.job is None and "2 sets scored" in win.status.cget("text")
+
+
+def test_a_correction_with_a_wrong_weight_is_explained_and_the_rest_goes_on(win, tmp_path):
+    page = fill(win, tmp_path, "a.mp4", "b.mp4")
+    for row in page.rows:
+        row.choose(CURL)
+    go(win, {"b.mp4": "A front view."})
+    page.rows[1].choose(FRONT)
+    page.rows[1].weight.set("lots")
+    win.job.scores(tmp_path)
+    win.listen()
+    assert win.job is None and "kilograms" in page.rows[1].said.cget("text")
+    assert "1 set scored" in win.status.cget("text") and "1 not scored" in win.status.cget("text")
+
+
+def test_a_video_left_uncorrected_is_not_scored(win, tmp_path):
+    page = fill(win, tmp_path, "a.mp4", "b.mp4")
+    for row in page.rows:
+        row.choose(CURL)
+    go(win, {"a.mp4": "A front view.", "b.mp4": "A front view."})
+    assert win.job is None and "0 sets scored" in win.status.cget("text") and shown(page.go)
+    assert "front view" in page.rows[0].said.cget("text") and "2 sets" in page.go.cget("text")
+
+
+def test_a_wrong_video_can_be_taken_off_the_list_during_the_run(win, tmp_path):
+    page = fill(win, tmp_path, "a.mp4", "b.mp4")
+    for row in page.rows:
+        row.choose(CURL)
+    go(win, {"b.mp4": "A front view."})
+    page.rows[1].choose(FRONT)
+    page.rows[1].drop.invoke()
+    win.job.scores(tmp_path)
+    win.listen()
+    assert win.job is None and "not scored" not in win.status.cget("text")
+
+
+def test_stopping_the_check_scores_nothing(win, tmp_path):
+    page = fill(win, tmp_path, "a.mp4", "b.mp4")
+    for row in page.rows:
+        row.choose(CURL)
+    page.start()
+    page.halt.invoke()
+    win.listen()
+    assert win.job is None and "Stopped" in win.status.cget("text") and "Checking" not in page.rows[0].said.cget("text")
+
+
+def test_a_check_that_breaks_off_does_not_stop_the_scoring(win, tmp_path):
+    page = fill(win, tmp_path, "a.mp4", "b.mp4")
+    for row in page.rows:
+        row.choose(CURL)
+    page.start()
+    win.job.says(code=1)
+    win.listen()
+    assert str(page.rows[0].video) in win.job.options and "--exercise" in win.job.options
+
+
 def test_workout_exercises_are_only_hinted(win, tmp_path):
     page = fill(win, tmp_path, "a.mp4", "b curl.mp4")
     assert not shown(page.rows[0].hint) and shown(page.rows[1].hint)
@@ -454,7 +619,7 @@ def test_a_workout_scores_one_after_the_other_and_sums_up(win, tmp_path):
     for row in page.rows[:3]:
         row.choose(CURL)
     page.rows[0].weight.set("10")
-    page.start()
+    go(win)
     assert "--weight=10" in win.job.options and str(tmp_path / "a.mp4") in win.job.options
     win.job.scores(tmp_path)
     win.listen()
@@ -476,7 +641,7 @@ def test_a_workout_can_make_best_and_worst_clips(win, tmp_path):
     for row in page.rows:
         row.choose(CURL)
     page.clip_tick.toggle()
-    page.start()
+    go(win)
     assert "--best-worst" in win.job.options and not usable(page.clip_tick)
     win.job.scores(tmp_path)
     win.listen()
@@ -487,7 +652,7 @@ def score_first(win, tmp_path, **changes):
     page = fill(win, tmp_path, "a.mp4", "b.mp4")
     for row in page.rows:
         row.choose(CURL)
-    page.start()
+    go(win)
     win.job.events.put(("report", "BICEP CURL: 3 reps"))
     win.job.events.put(("status", "Note: careful"))
     win.job.scores(tmp_path, **changes)
@@ -637,7 +802,7 @@ def test_scoring_comes_first_and_looking_goes_on_afterwards(win, tmp_path):
     page = fill(win, tmp_path, "a.mp4", "b.mp4")
     looker = win.looker
     page.rows[0].choose(CURL)
-    page.start()
+    go(win)
     assert looker.stopped and win.looker is None and "Looking" not in page.rows[1].said.cget("text")
     win.job.scores(tmp_path)
     win.listen()

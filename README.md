@@ -78,10 +78,11 @@ The window follows the light or dark mode of your computer and has three pages, 
 - **Score a set.** Drop in a video or click to choose one, pick the exercise, check your height, add the weight if you like and
   press Start. The scores show as soon as they are known, while the coached video is still being drawn.
   If the video shows more than the set, fill in a start and end, like `0:05` or `12.5`.
+  The date comes from the video; correct it if it is wrong.
 - **Whole workout.** Choose or drop a folder, or drop several videos. Click a name to play the video, say which
   exercise it shows, and press Start. The ✕ takes a video off the list, not off your computer. They are
-  scored one after the other. **Show details** opens the full report of a scored set. A video that cannot be scored says why, and does not stop the others. Unlike with the
-  `workout` command, the camera angle of a video is only checked when its turn comes.
+  scored one after the other. **Show details** opens the full report of a scored set. A video that cannot be scored says why, and does not stop the others.
+  The camera angles are checked first. If one does not fit, pick another exercise while the others are being scored.
 - **Best and worst rep.** On both pages, tick the box to also get a short clip with your best and worst rep side by side. It is
   saved next to your video. After scoring one set, the **Best and worst** button plays it.
 - **Suggestions.** On both pages formcoach looks at the video for a few seconds and suggests the exercise. Click the suggestion to
@@ -89,7 +90,8 @@ The window follows the light or dark mode of your computer and has three pages, 
   which were kept aside while it was built, but they show only two people, and most exercises only once. So do check it.
 - **Progress.** Your scores over time, for all exercises or one, with a button to save the picture.
 
-Pick who is training at the bottom left: everyone has their own progress, height and bench angle. You can stop at any time. The
+Pick who is training at the bottom left: everyone has their own progress, height and bench angle. Take the tick away from
+**Save to progress** to only see the scores, and choose under **Save videos in** where the videos go. You can stop at any time. The
 scores are the same as with the command. For the other options above, use the command.
 On Linux you may need to install Tk first, for example with `sudo apt install python3-tk`.
 

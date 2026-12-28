@@ -8,7 +8,7 @@ import customtkinter as ctk
 
 from . import FormCoachError, chart, history, window, workout
 from .exercises import EXERCISES
-from .job import command
+from .job import Checked, command
 from .looks import (
     ACCENT,
     BAD,
@@ -31,7 +31,7 @@ from .looks import (
     tone,
 )
 from .video import free_name
-from .window import LABELS, read_form, read_span
+from .window import LABELS, read_day, read_form, read_span
 from .workout import VIDEOS, suggest
 
 PICK = "Pick the exercise"
@@ -89,7 +89,7 @@ class ScorePage(Page):
         super().__init__(win, "Score a set")
         self.video = self.made = self.clip = self.guess = None
         self.label, self.weight = tk.StringVar(win.root, PICK), tk.StringVar(win.root)
-        self.first, self.last = tk.StringVar(win.root), tk.StringVar(win.root)
+        self.first, self.last, self.date = (tk.StringVar(win.root) for _ in range(3))
         page = plain(self.body)
         page.grid(row=1, column=0, sticky="nsew")
         page.columnconfigure(1, weight=1)
@@ -118,8 +118,10 @@ class ScorePage(Page):
         text(numbers, "Only height is needed. For dumbbells, type the weight of one. Start and end, like 0:05, are for "
              "a video that shows more than the set.", 12, color=SOFT,
              wraplength=290).grid(row=1, columnspan=4, sticky="w", pady=(4, 0))
-        self.bench_row = field(inside, 5, 0, "Bench angle, degrees back from upright (if known)", win.bench)
-        self.bench_row.grid(columnspan=2, pady=(8, 0))
+        more = plain(inside)
+        more.grid(row=5, columnspan=2, sticky="w", pady=(8, 0))
+        field(more, 0, 0, "Date of the set", self.date)
+        self.bench_row = field(more, 0, 1, "Bench, degrees from upright", win.bench)
         self.tick = tick(inside, "Make the coached video (takes longer)", win.coached)
         self.tick.grid(row=6, columnspan=2, sticky="w", pady=(14, 6))
         self.clip_tick = tick(inside, "Make a clip of your best and worst rep", win.best_worst)
@@ -179,6 +181,11 @@ class ScorePage(Page):
         self.drop.configure(text=self.video.name)
         for value in (self.weight, self.first, self.last):
             value.set("")
+        try:
+            self.filmed = f"{history.recorded(self.video):%Y-%m-%d}"
+        except OSError:  # scoring it will explain what is wrong
+            self.filmed = ""
+        self.date.set(self.filmed)
         self.choose_exercise(PICK)  # a new video may show another exercise, so it is always asked
         self.clear()
         self.win.say("")
@@ -216,12 +223,14 @@ class ScorePage(Page):
             video, exercise, height, bench = read_form(self.video, self.label.get(), win.height.get(), win.bench.get())
             weight = history.kilos(self.weight.get())
             start, end = read_span(self.first.get(), self.last.get())
+            # Left alone, the command reads it from the video, with the time of day.
+            date = None if self.date.get().strip() == self.filmed else read_day(self.date.get())
         except FormCoachError as e:
             win.say(str(e))
             return
         self.clear()
-        win.run(command(video, exercise, height, bench, win.coached.get(), weight, win.person, win.numbers,
-                        win.best_worst.get(), start, end), self.news, self.end)
+        win.run(command(video, exercise, height, bench, weight=weight, start=start, end=end, date=date,
+                        **win.choices()), self.news, self.end)
 
     def news(self, outcome):
         if outcome.numbers and not self.chips:
@@ -289,6 +298,7 @@ class Row:
 
     def __init__(self, page, n, video, done):
         self.page, self.video, self.outcome = page, video, None
+        self.options, self.wrong = None, False  # wrong: may be corrected while the others are scored
         box = self.box = card(page.list)
         box.grid(row=n, column=0, sticky="ew", pady=(0, 8), padx=(0, 6))
         box.columnconfigure(0, weight=1)
@@ -370,9 +380,16 @@ class Row:
         self.say("")
         self.looked()
         self.page.count()
+        self.page.again(self)
 
     def say(self, what, color=SOFT):
         self.said.configure(text=what, text_color=color)
+
+    def refuse(self, why):
+        """Say why it is not scored. Another exercise or weight can be tried at once."""
+        self.say(f"Not scored. {why}", BAD)
+        self.options, self.wrong = None, True
+        self.enable(True)
 
     def enable(self, yes):
         for part in (self.hint, self.menu, self.kilos, self.drop):
@@ -449,6 +466,9 @@ class WorkoutPage(Page):
     def remove(self, row):
         """Take a video off the list. The file itself stays where it is."""
         self.rows.remove(row)
+        for some in (self.queue or [], self.last):
+            if row in some:
+                some.remove(row)
         row.box.destroy()
         show(self.empty, not self.rows)
         self.count()
@@ -466,34 +486,85 @@ class WorkoutPage(Page):
         show(self.bench, any(row.exercise() == "press" for row in self.rows))
 
     def start(self):
-        win, jobs = self.win, []
+        win, rows = self.win, self.left()
         if not self.rows:
             win.say("Choose a folder first.")
             return
-        if not self.left():
+        if not rows:
             win.say("Pick the exercise of at least one video first.")
             return
-        for row in self.left():
+        for row in rows:
             try:
-                video, exercise, height, bench = read_form(row.video, row.label.get(), win.height.get(),
-                                                           win.bench.get())
-                weight = history.kilos(row.weight.get())
+                row.options = self.options(row)
             except FormCoachError as e:
                 win.say(f"{row.video.name}: {e}")
                 return
-            jobs.append((row, command(video, exercise, height, bench, win.coached.get(), weight, win.person,
-                                      win.numbers, win.best_worst.get())))
-        for row, _ in jobs:
-            row.say("Waiting")
-        self.queue, self.total, self.last = jobs, len(jobs), [row for row, _ in jobs]
-        self.next()
+        self.queue, self.begun, self.last, self.row, self.note = rows, 0, list(rows), None, ""
+        if len(rows) == 1:  # scoring it starts with the same check
+            self.next()
+        else:
+            for row in rows:
+                row.say("Checking the camera angle...")
+            win.run([part for row in rows for part in (row.exercise(), str(row.video))], self.checked, self.all_checked,
+                    win.start_check, Checked())
         self.looked()
 
+    def options(self, row):
+        win = self.win
+        video, exercise, height, bench = read_form(row.video, row.label.get(), win.height.get(), win.bench.get())
+        return command(video, exercise, height, bench, weight=history.kilos(row.weight.get()), **win.choices())
+
+    def checked(self, outcome):
+        """Show what is wrong while the person is still here to correct it."""
+        for row in list(self.queue):
+            problem, notes = outcome.found.pop(row.video, (None, None))
+            if problem:
+                self.queue.remove(row)
+                row.refuse(problem + " You can pick another exercise now.")
+            elif notes is not None:
+                row.say(" ".join(["Waiting.", *notes]))
+
+    def all_checked(self, outcome, code, stopped):
+        self.checked(outcome)
+        if stopped:
+            self.stopped()
+        else:
+            self.next()
+
+    def again(self, row):
+        """Another exercise was picked for a refused video: score it after the others."""
+        if self.queue is None:
+            return
+        if row in self.queue:
+            self.queue.remove(row)
+        if row.exercise():
+            self.queue.append(row)
+            row.say("Waiting")
+
     def next(self):
-        self.row, options = self.queue.pop(0)
-        self.note = f"{self.total - len(self.queue)} of {self.total}, {self.row.video.name}: "
-        self.row.say("Scoring...", ACCENT)
-        self.win.run(options, self.news, self.end)
+        """Score the next set, or finish if there is none left."""
+        while self.queue:
+            row = self.row = self.queue.pop(0)
+            try:
+                options = row.options or self.options(row)
+            except FormCoachError as e:
+                row.refuse(e)
+                continue
+            row.wrong = False
+            self.begun += 1
+            self.note = f"{self.begun} of {self.begun + len(self.queue)}, {row.video.name}: "
+            row.say("Scoring...", ACCENT)
+            self.win.run(options, self.news, self.end)
+            return
+        self.queue = None
+        self.finish()
+
+    def stopped(self):
+        for row in (self.row, *self.queue):
+            if row:
+                row.say("")
+        self.queue = None
+        self.finish("Stopped. ")
 
     def news(self, outcome):
         if outcome.numbers:
@@ -506,24 +577,19 @@ class WorkoutPage(Page):
     def end(self, outcome, code, stopped):
         self.news(outcome)
         if stopped:
-            for row in (self.row, *(row for row, _ in self.queue)):
-                row.say("")
-            self.queue = None
-            self.finish("Stopped. ")
+            self.stopped()
             return
         if code:
-            self.row.say(f"Not scored. {outcome.problem}", BAD)
+            self.row.refuse(outcome.problem)
         else:
             self.row.outcome = outcome
             self.row.report("\n".join(outcome.report))
-        if self.queue:
-            self.next()
-            return
-        self.queue = None
-        self.finish()
+        self.next()
 
     def finish(self, start=""):
         """One line about the whole workout."""
+        for row in self.rows:
+            row.options, row.wrong = None, False
         self.busy(False)
         self.count()
         self.look()
@@ -544,7 +610,7 @@ class WorkoutPage(Page):
         for part in (self.folder, self.tick, self.clip_tick):
             enable(part, not yes)
         for row in self.rows:
-            row.enable(not yes)
+            row.enable(not yes or row.wrong)
         show(self.go, not yes)
         show(self.halt, yes)
 

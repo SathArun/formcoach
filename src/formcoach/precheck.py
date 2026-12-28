@@ -1,10 +1,15 @@
 """A quick look at a video, to find a bad camera angle before the slow part."""
 
+import json
+import sys
+from pathlib import Path
+
 import numpy as np
 
 from . import FormCoachError, tracking
 from .exercises import EXERCISES, posture
 from .pose import HIP, MAIN, SHOULDER, make_body
+from .video import probe
 
 SAMPLES = 24
 ENOUGH = 5  # sampled frames in the right position before saying anything
@@ -59,3 +64,19 @@ def check(path, info, exercise, first=0, last=None):
     """Look at a video file. Takes a few seconds."""
     marks = tracking.glimpse(path, first, min(last or info.frames, info.frames), SAMPLES)
     return look(marks, info.width, info.height, exercise)
+
+
+def main(args=None):
+    """For the window: check EXERCISE VIDEO pairs and print [video, problem or null, notes] as one line of JSON each."""
+    args = sys.argv[1:] if args is None else args
+    for exercise, video in zip(args[::2], args[1::2]):
+        problem, notes = None, []
+        try:
+            notes = check(Path(video), probe(Path(video)), exercise)
+        except (FormCoachError, OSError) as e:
+            problem = str(e)
+        print(json.dumps([video, problem, notes]), flush=True)
+
+
+if __name__ == "__main__":
+    main()

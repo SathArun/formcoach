@@ -1,5 +1,6 @@
 """Opening the window, and checking what is typed in it. How it looks is in app, pages and looks."""
 
+import datetime as dt
 import os
 import re
 import subprocess
@@ -55,6 +56,19 @@ def read_span(start, end):
     if last is not None and last <= (first or 0):
         raise FormCoachError("The end must be later than the start.")
     return first, last
+
+
+def read_day(text):
+    """The day a set was done, as typed. None if nothing was typed."""
+    if not text.strip():
+        return None
+    try:
+        day = dt.date.fromisoformat(text.strip())
+    except ValueError:
+        raise FormCoachError("Please type the date as year-month-day, like 2026-12-28.") from None
+    if day > dt.date.today():
+        raise FormCoachError("The date of the set is in the future.")
+    return day
 
 
 def show_file(path):

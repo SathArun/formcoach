@@ -26,26 +26,53 @@ PLAIN = [(r"Details: formcoach progress --exercise \S+", "The Progress page show
 
 
 def command(video, exercise, height, bench=None, coached=True, weight=None, person="me", numbers=None,
-            best_worst=False, start=None, end=None):
+            best_worst=False, start=None, end=None, save=True, out=None, date=None):
     """The options for scoring one video. `bench` or `weight` None means it is not known.
 
-    `start` and `end` in seconds, None for the whole video.
+    `start` and `end` in seconds, None for the whole video. `out` None means next to the video, and `date` None the date
+    of the video.
     """
-    out = [str(video), "--exercise", exercise, "--height", f"{height:g}"]
+    options = [str(video), "--exercise", exercise, "--height", f"{height:g}"]
     if exercise == "press":
-        out += ["--bench", "off" if bench is None else f"{bench:g}"]
+        options += ["--bench", "off" if bench is None else f"{bench:g}"]
     if not coached:
-        out.append("--no-video")
+        options.append("--no-video")
     if best_worst:
-        out.append("--best-worst")
+        options.append("--best-worst")
     if weight is not None:
-        out.append(f"--weight={weight:g}")
+        options.append(f"--weight={weight:g}")
     for option, seconds in (("--start", start), ("--end", end)):
         if seconds is not None:
-            out.append(f"{option}={seconds}")
+            options.append(f"{option}={seconds}")
     if numbers:
-        out.append(f"--json={numbers}")
-    return [*out, f"--person={person}"]  # with "=", so a name may start with a dash
+        options.append(f"--json={numbers}")
+    if not save:
+        options.append("--no-history")
+    if out:
+        options.append(f"--out={out}")
+    if date:
+        options.append(f"--date={date}")
+    return [*options, f"--person={person}"]  # with "=", so a name may start with a dash
+
+
+def plain_words(line):
+    for option, words in PLAIN:
+        line = re.sub(option, words, line)
+    return line
+
+
+class Checked:
+    """What the check of the camera angles has said so far. `found` has (problem or None, notes) for each video."""
+
+    stage = "Checking the camera angles..."
+
+    def __init__(self):
+        self.found = {}
+
+    def hear(self, kind, line):
+        if kind == "report":
+            video, problem, notes = json.loads(line)
+            self.found[Path(video)] = problem and plain_words(problem), notes
 
 
 class Outcome:
@@ -57,8 +84,7 @@ class Outcome:
 
     def hear(self, kind, line):
         if not line.startswith((SAVED, CLIP, COUNTED)):
-            for option, words in PLAIN:
-                line = re.sub(option, words, line)
+            line = plain_words(line)
         if kind == "report" or line.startswith(("Note: ", NO_CLIP)):
             self.report.append(line)
         elif line.startswith(SAVED):

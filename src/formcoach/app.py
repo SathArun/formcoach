@@ -7,6 +7,7 @@ import tempfile
 import time
 import tkinter as tk
 from pathlib import Path
+from tkinter import filedialog
 
 import customtkinter as ctk
 from PIL import Image, ImageDraw
@@ -14,11 +15,12 @@ from tkinterdnd2 import DND_FILES, TkinterDnD
 
 from . import FormCoachError, history, settings, workout
 from .job import Job, Outcome
-from .looks import BACK, CHOSEN, INK, LINE, SIDE, SOFT, button, enable, font, menu, plain, show, text
+from .looks import BACK, CHOSEN, INK, LINE, SIDE, SOFT, button, enable, font, menu, plain, show, text, tick
 from .pages import ProgressPage, ScorePage, WorkoutPage
 
 TRIES = 6  # on Windows, Tk now and then fails to read one of its own files, and the next try works
 NEW = "Add someone..."
+BESIDE, ELSEWHERE = "Next to the video", "Choose a folder..."
 
 
 class Root(ctk.CTk, TkinterDnD.DnDWrapper):
@@ -51,8 +53,13 @@ def _start_look(videos):
     return Job(videos, program=(sys.executable, "-m", "formcoach.guess"))
 
 
+def _start_check(pairs):
+    return Job(pairs, program=(sys.executable, "-m", "formcoach.precheck"))
+
+
 class Window:
-    def __init__(self, start_job=Job, start_look=_start_look):
+    def __init__(self, start_job=Job, start_look=_start_look, start_check=_start_check):
+        self.start_check = start_check
         self.start_look, self.looker, self.seen = start_look, None, {}  # seen: what each video looks like, or None
         self.start_job, self.job, self.outcome, self.began = start_job, None, None, 0
         self.scratch = tempfile.TemporaryDirectory(prefix="formcoach_window_", ignore_cleanup_errors=True)
@@ -73,6 +80,7 @@ class Window:
         self.height, self.bench = tk.StringVar(root), tk.StringVar(root)
         self.coached = tk.BooleanVar(root, value=True)
         self.best_worst = tk.BooleanVar(root, value=False)
+        self.saving, self.out = tk.BooleanVar(root, value=True), None
 
         side = ctk.CTkFrame(root, fg_color=SIDE, corner_radius=0, width=200)
         side.grid(row=0, column=0, rowspan=2, sticky="ns")
@@ -86,7 +94,12 @@ class Window:
             self.links[name].grid(row=n, padx=12, pady=2)
         text(side, "Who is training?", 12, color=SOFT).grid(row=5, padx=22, sticky="w")
         self.who = menu(side, [], self._who, width=176)
-        self.who.grid(row=6, padx=12, pady=(0, 20))
+        self.who.grid(row=6, padx=12)
+        self.keep = tick(side, "Save to progress", self.saving)
+        self.keep.grid(row=7, padx=22, pady=(10, 16), sticky="w")
+        text(side, "Save videos in", 12, color=SOFT).grid(row=8, padx=22, sticky="w")
+        self.where = menu(side, [BESIDE, ELSEWHERE], self.place, width=176)
+        self.where.grid(row=9, padx=12, pady=(0, 20))
 
         foot = plain(root)
         foot.grid(row=1, column=1, sticky="ew", padx=24, pady=(0, 14))
@@ -168,6 +181,17 @@ class Window:
 
     # Files
 
+    def place(self, choice):
+        """Where the videos that are made go."""
+        if choice == ELSEWHERE:
+            path = filedialog.askdirectory(parent=self.root, title="Where to save the videos")
+            self.out = Path(path) if path else self.out
+        elif choice == BESIDE:
+            self.out = None
+        here = [self.out.name or str(self.out)] if self.out else []
+        self.where.configure(values=[BESIDE, *here, ELSEWHERE])
+        self.where.set(here[0] if here else BESIDE)
+
     def dropped(self, paths):
         if self.job:
             return
@@ -218,11 +242,16 @@ class Window:
 
     # Running
 
-    def run(self, options, news, end):
+    def choices(self):
+        """What counts for every video, as options for command()."""
+        return {"coached": self.coached.get(), "best_worst": self.best_worst.get(), "person": self.person,
+                "numbers": self.numbers, "save": self.saving.get(), "out": self.out}
+
+    def run(self, options, news, end, start=None, outcome=None):
         """Run one command. `news(outcome)` is called when it says something, `end(outcome, code)` when it is over."""
         self.stop_look()  # scoring needs the whole computer
-        self.outcome, self.news, self.end, self.began = Outcome(), news, end, time.monotonic()
-        self.job = self.start_job(options)
+        self.outcome, self.news, self.end, self.began = outcome or Outcome(), news, end, time.monotonic()
+        self.job = (start or self.start_job)(options)
         self.busy(True)
         self.root.after(150, self.listen)
 
@@ -259,7 +288,8 @@ class Window:
         """Only what makes sense right now can be used."""
         show(self.bar, yes)
         self.bar.start() if yes else self.bar.stop()
-        enable(self.who, not yes)
+        for part in (self.who, self.keep, self.where):
+            enable(part, not yes)
         for page in self.pages.values():
             page.busy(yes)
 
