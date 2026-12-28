@@ -4,6 +4,8 @@ Film a set with your phone. formcoach scores every rep out of 100, tells you the
 fix first, and draws it on the video. Everything runs on your computer. Your video is not uploaded, and no AI chat
 service is involved.
 
+![Two Romanian deadlift reps with the skeleton, live score and coaching line drawn on the video](docs/demo.gif)
+
 > **Beta (0.5).** Tuned on one person's videos. The scores have not been compared with a qualified trainer's.
 > This is not medical advice: if something hurts, stop and see a professional.
 
@@ -42,6 +44,8 @@ formcoach my_set.mp4 --exercise curl --height 165
 
 `--height` is your height in centimeters. It is remembered, so you only need it the first time.
 
+Prefer a window? See [below](#use-a-window).
+
 You get a table of every rep, what to fix first, and `my_set_coached.mp4` next to your video with the original sound.
 Existing files are never overwritten.
 
@@ -59,6 +63,19 @@ Existing files are never overwritten.
 | `--date 2026-12-28` | When the set was done, if the video does not say |
 | `--no-history` | Do not save anything: no progress, height or bench angle |
 | `--workers 4` | Processes to use; fewer needs less memory |
+
+## Use a window
+
+```
+formcoach window
+```
+
+Drop in a video or click to choose one, pick the exercise, check your height and press Start. The report appears in the
+window, with buttons to open the coached video or its folder. You can stop at any time. The scores are the same as with the
+command, and count for your progress in the same way.
+
+The window scores one video at a time, always for yourself. For a folder, someone else, or the options above, use the command.
+On Linux you may need to install Tk first, for example with `sudo apt install python3-tk`.
 
 ## Score a whole workout
 

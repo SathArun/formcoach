@@ -8,7 +8,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import FormCoachError, __version__, best_worst, chart, history, precheck, settings, tracking, workout
+from . import FormCoachError, __version__, best_worst, chart, history, precheck, settings, tracking, window, workout
 from .analysis import analyze, check_height
 from .exercises import EXERCISES
 from .report import as_dict, as_text
@@ -37,7 +37,8 @@ def add_common(p):
 def parser():
     p = argparse.ArgumentParser(prog="formcoach", description="Score every rep of a side-view workout video. "
                                 "Everything runs on this computer; your video is not uploaded.",
-                                epilog="Score a whole folder: formcoach workout FOLDER. "
+                                epilog="Prefer a window? formcoach window. "
+                                "Score a whole folder: formcoach workout FOLDER. "
                                 "See how you change over time: formcoach progress")
     p.add_argument("video", type=Path)
     p.add_argument("--exercise", required=True, choices=list(EXERCISES))
@@ -58,6 +59,11 @@ def workout_parser():
     p.add_argument("folder", type=Path)
     add_common(p)
     return p
+
+
+def window_parser():
+    return argparse.ArgumentParser(prog="formcoach window", description="Score a video in a simple window instead of "
+                                   "typing a command.")
 
 
 def progress_parser():
@@ -209,7 +215,8 @@ def main(argv=None):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
     argv = sys.argv[1:] if argv is None else argv
-    commands = {"progress": (show_progress, progress_parser), "workout": (run_workout, workout_parser)}
+    commands = {"progress": (show_progress, progress_parser), "workout": (run_workout, workout_parser),
+                "window": (lambda _: window.open_window(), window_parser)}
     work, options = commands.get(argv[0] if argv else None, (run, parser))
     args = options().parse_args(argv[1:] if work is not run else argv)
     try:
