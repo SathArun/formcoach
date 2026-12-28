@@ -26,6 +26,14 @@ def test_custom_limits_change_only_what_they_name(tmp_path):
     assert limits["curl"]["top"].good == 55
 
 
+def test_no_message_asks_for_more_than_full_points_need():
+    for exercise, limits in load_limits().items():
+        for key, limit in limits.items():
+            asked = limit.cue.partition("aim ")[2]
+            assert not any(c.isdigit() for c in asked), f"{exercise} {key} has its own number: {limit.cue}"
+    assert load_limits()["curl"]["lowering"].advice(0.62) == "Lower slower, 0.62 s down, aim for 1.5 s+"
+
+
 @pytest.mark.parametrize("text", ["[curl]\nspeed = { good = 1, bad = 2 }", "[squat]\n", "not toml",
                                   "[curl]\ntop = { good = 'x' }", "[curl]\ntop = { good = 5, bad = 5 }"])
 def test_mistakes_in_a_limits_file_are_explained(tmp_path, text):
