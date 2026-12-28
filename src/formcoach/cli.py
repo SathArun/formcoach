@@ -96,7 +96,8 @@ def remember(args, result):
     if before:
         print(f"Your set before this one ({before['when'][:10]}) scored {before['score']:.0f}"
               f"{history.with_weight(before.get('weight'))}; this one scored {result.average:.0f}"
-              f"{history.with_weight(weight)}. Details: formcoach progress --exercise {args.exercise}")
+              f"{history.with_weight(weight)}: {history.score_word(before['score'], result.average)}. "
+              f"Details: formcoach progress --exercise {args.exercise}")
     history.save(result, args.video, when, args.person, weight)
 
 

@@ -17,6 +17,9 @@ from .scoring import SCORING, grade, load_limits
 
 # Differences smaller than this are within what the tracking can tell apart.
 SAME = {"deg": 3, "cm": 1, "s": 0.1}
+# The same for the average score of a set, in points. Measured on 12 real clips, each tracked again as a compressed copy
+# and with its edges cut off: the average moved by 1.5 points at most.
+SAME_SCORE = 2
 
 
 def kilos(text):
@@ -116,6 +119,11 @@ def is_older(entry):
     return entry.get("scoring", 1) != SCORING
 
 
+def score_word(before, now):
+    gain = round(now) - round(before)
+    return "about the same" if abs(gain) <= SAME_SCORE else "better" if gain > 0 else "worse"
+
+
 def previous(person, exercise, when):
     """The last set of this exercise before `when` that was scored the same way, or None."""
     older = [s for s in load() if s["person"] == person and s["exercise"] == exercise
@@ -151,6 +159,10 @@ def report(person, exercise=None, limits=None):
         if any(map(is_older, mine)):
             lines += ["* From an older scoring method: do not compare this score with the others. Score the video "
                       "again to update it."]
+        fair = [s for s in mine if not is_older(s)]
+        if len(fair) > 1:
+            a, b = fair[0]["score"], fair[-1]["score"]
+            lines += ["", f"Score from the first set to the latest: {a:.0f} to {b:.0f}, {score_word(a, b)}."]
         if heavier(mine[0], mine[-1]):
             lines += ["", f"Weight from the first set to the latest: {heavier(mine[0], mine[-1])}."]
         lines += ["", *(_changes(mine[0], mine[-1], limits[name]) if len(mine) > 1

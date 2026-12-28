@@ -53,7 +53,9 @@ def words(sets, exercise, limits=None):
     if len(mine) < 2:
         out["delta"], out["note"] = _day(last), "Score another set to see a trend."
         return out
-    out["delta"] = f"{round(last['score']) - round(first['score']):+d} since {_day(first)}"
+    same = history.score_word(first["score"], last["score"]) == "about the same"
+    gain = "About the same" if same else f"{round(last['score']) - round(first['score']):+d}"
+    out["delta"] = f"{gain} since {_day(first)}"
     if history.heavier(first, last):
         out["delta"] += f", {history.heavier(first, last)}"
     changed = [c for c in history.changes(first, last, (limits or load_limits())[exercise]) if c[3] != "about the same"]

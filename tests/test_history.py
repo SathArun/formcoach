@@ -128,3 +128,49 @@ def test_scores_from_the_old_scale_are_marked_and_not_compared(clip):
 def test_no_word_about_older_scoring_when_there_is_none(clip):
     history.save(curl(), clip("a.mp4", "a"), day(1), "me")
     assert "older scoring" not in history.report("me")
+
+
+def scored(clip, *scores):
+    """Save curls with these average scores, one a day."""
+    for n, score in enumerate(scores, 1):
+        result = curl()
+        for rep in result.reps:
+            rep.score = score
+        history.save(result, clip(f"{n}.mp4", str(n)), day(n), "me")
+
+
+@pytest.mark.parametrize("gain, word", [(0, "about the same"), (history.SAME_SCORE, "about the same"),
+                                        (history.SAME_SCORE + 1, "better"), (-history.SAME_SCORE - 1, "worse")])
+def test_a_score_change_must_be_larger_than_the_tracking_noise(clip, gain, word):
+    scored(clip, 80, 80 + gain)
+    line = next(x for x in history.report("me").splitlines() if x.startswith("Score from"))
+    assert f"80 to {80 + gain}" in line and word in line
+
+
+def test_one_set_has_no_score_change(clip):
+    scored(clip, 80)
+    assert "Score from" not in history.report("me")
+
+
+def test_score_change_skips_the_old_scale(clip):
+    scored(clip, 60)
+    forget_scale()
+    history.save(curl(), clip("b.mp4", "b"), day(9), "me")
+    assert "Score from" not in history.report("me")
+
+
+def test_a_tiny_change_from_the_set_before_is_called_the_same(clip, capsys):
+    scored(clip, 80)
+    args = cli.parser().parse_args([str(clip("b.mp4", "b")), "--exercise", "curl", "--date", "2026-12-05"])
+    now = curl()
+    for rep in now.reps:
+        rep.score = 81
+    cli.remember(args, now)
+    assert "about the same" in capsys.readouterr().out
+
+
+def test_the_chart_calls_a_tiny_change_the_same(clip):
+    from formcoach import chart
+
+    scored(clip, 80, 81)
+    assert chart.words(history.load(), "curl")["delta"].startswith("About the same since")

@@ -6,7 +6,7 @@ service is involved.
 
 ![Two Romanian deadlift reps with the skeleton, live score and coaching line drawn on the video](docs/demo.gif)
 
-> **Beta (0.6).** Tuned on one person's videos and tried on a second person's. The scores have not been compared with a qualified trainer's.
+> **Beta (0.7).** Tuned on one person's videos and tried on a second person's. The scores have not been compared with a qualified trainer's.
 > This is not medical advice: if something hurts, stop and see a professional.
 
 | `--exercise` | What it scores | Film from |
@@ -106,7 +106,7 @@ formcoach progress --exercise curl
 ```
 
 You get every set with its date and score, and which checks got better or worse between the first set and the latest.
-Changes too small for the tracking to tell apart are called "about the same". Scoring the same video again replaces its
+Changes too small for the tracking to tell apart are called "about the same": for the score of a set, that is up to 2 points. Scoring the same video again replaces its
 old entry. Sets saved by version 0.2 or older used hard steps of 4 points; they are marked `*` and their scores are not
 compared with newer ones.
 
@@ -151,6 +151,19 @@ lowering = { good = 2.0, bad = 1.2 }
   drop is too clear to be ordinary ups and downs. It needs at least 8 full reps. If nothing is said, there was no clear
   drop; a small one can go unnoticed, and about 1 steady set in 20 gets the message by chance.
 - A rep marked `*` is only partly in the set. The missing part is not scored, which makes its score generous.
+
+## How steady the scores are
+
+The same file always gets the same score. To see how much the tracking alone moves a score, 12 real clips covering all ten
+exercises were tracked again as a compressed copy and with 16 pixels cut from the picture:
+
+| | Average change | 95% within | Largest |
+|---|---|---|---|
+| Average score of a set | 0.3 points | 1.3 points | 1.5 points |
+| Score of a single rep | 0.7 points | 3 points | 7 points |
+
+So trust the average of a set more than any single rep. This does not cover filming from another place or angle, or how much
+you vary from day to day.
 
 ## Known limits
 
