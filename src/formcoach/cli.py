@@ -64,8 +64,8 @@ def workout_parser():
 
 
 def window_parser():
-    return argparse.ArgumentParser(prog="formcoach window", description="Score a video in a simple window instead of "
-                                   "typing a command.")
+    return argparse.ArgumentParser(prog="formcoach window", description="Score videos and see your progress in a "
+                                   "window instead of typing commands.")
 
 
 def progress_parser():

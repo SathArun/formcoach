@@ -118,25 +118,40 @@ def score_all(jobs, score, say):
     return results, problems
 
 
+def shared_fix(sets):
+    """The check to work on across sets, as (name, in how many sets), or None if no check was off twice.
+
+    `sets` has {check name: points lost per rep} for each set. Per rep, so a long set does not count more.
+    """
+    total, seen = defaultdict(float), defaultdict(int)
+    for lost in sets:
+        for name, points in lost.items():
+            if points:
+                total[name] += points
+                seen[name] += 1
+    shared = [name for name in total if seen[name] > 1]
+    if not shared:
+        return None
+    worst = max(shared, key=total.get)
+    return worst, seen[worst]
+
+
 def summary(results, problems):
     lines = ["", "WORKOUT SUMMARY", ""]
     if results:
         wide = max(len(name) for name, _ in results) + 2
         lines.append(f"{'Video':<{wide}}{'Exercise':<12}{'Reps':<6}{'Score':<7}{'Form drops':<13}Fix first")
-    lost, seen = defaultdict(float), defaultdict(int)
+    sets = []
     for name, result in results:
         todo, fall = fixes(result, most=len(result.limits)), drop(result)
         lines.append(f"{name:<{wide}}{result.exercise:<12}{len(result.reps):<6}{result.average:<7.0f}"
                      f"{f'from rep {fall.rep}' if fall else '-':<13}"
                      f"{todo[0].advice if todo else 'Nothing'}")
-        for fix in todo:
-            lost[fix.name] += fix.lost / len(result.reps)  # per rep, so a long set does not count more
-            seen[fix.name] += 1
-    shared = [name for name in lost if seen[name] > 1]
+        sets.append({fix.name: fix.lost / len(result.reps) for fix in todo})
+    shared = shared_fix(sets)
     if shared:
-        worst = max(shared, key=lost.get)
-        lines += ["", f"Across the workout, work on this first: {worst}. "
-                      f"It cost points in {seen[worst]} of {len(results)} sets."]
+        lines += ["", f"Across the workout, work on this first: {shared[0]}. "
+                      f"It cost points in {shared[1]} of {len(results)} sets."]
     if problems:
         lines += ["", *(f"Not scored: {name}. {why}" for name, why in problems)]
     return "\n".join(lines)

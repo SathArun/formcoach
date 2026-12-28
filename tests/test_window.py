@@ -1,5 +1,6 @@
 """The window, and the background command behind it."""
 
+import json
 import queue
 import subprocess
 import sys
@@ -9,9 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from formcoach import FormCoachError, cli, settings, window
+from formcoach import FormCoachError, chart, cli, history, settings, window
 from formcoach.exercises import EXERCISES
-from formcoach.job import Job, command
+from formcoach.job import SAVED, Job, Outcome, command
 from formcoach.window import LABELS, read_form
 
 PRESS = next(label for label, name in LABELS.items() if name == "press")
@@ -41,14 +42,20 @@ def test_every_exercise_has_its_own_label():
 @pytest.mark.parametrize("exercise", list(EXERCISES))
 @pytest.mark.parametrize("coached", [True, False])
 def test_the_command_understands_what_the_window_sends(exercise, coached):
-    args = cli.parser().parse_args(command(Path("my set.mp4"), exercise, 165.5, 15, coached))
+    args = cli.parser().parse_args(command(Path("my set.mp4"), exercise, 165.5, 15, coached, 12.5, "-Sam O", "n.json"))
+    assert (args.weight, args.person, args.json) == ("12.5", "-Sam O", Path("n.json"))
     assert (args.video.name, args.exercise, args.height) == ("my set.mp4", exercise, 165.5)
     assert args.no_video != coached
     assert args.bench == ("15" if exercise == "press" else None)
 
 
 def test_an_empty_bench_angle_is_forgotten_not_reused():
-    assert command("a.mp4", "press", 165)[-2:] == ["--bench", "off"]
+    options = command("a.mp4", "press", 165)
+    assert options[options.index("--bench") + 1] == "off"
+
+
+def test_an_unknown_weight_is_not_sent():
+    assert "--weight" not in " ".join(command("a.mp4", "curl", 165))
 
 
 @pytest.mark.parametrize("form, why", [
@@ -99,6 +106,23 @@ def test_stop_ends_everything_and_leaves_no_files(tmp_path):
     assert not scratch.exists()
 
 
+NUMBERS = {"exercise": "curl", "average": 84.4, "fixes": ["Lower slower"], "reps": [
+    {"score": s, "partial": False, "checks": {"lowering": {"name": "Lowering", "points_lost": 100 - s}}}
+    for s in (92, 80, 70)]}
+
+
+def test_an_outcome_collects_what_the_command_says(tmp_path):
+    numbers = tmp_path / "n.json"
+    numbers.write_text(json.dumps(NUMBERS), encoding="utf-8")
+    out = Outcome()
+    for kind, line in (("status", "Tracking 60 frames..."), ("report", "BICEP CURL: 3 reps"),
+                       ("status", f"Numbers saved: {numbers}"), ("status", "Video saved: a_coached.mp4"),
+                       ("status", "Note: careful"), ("status", "Done in 9 s.")):
+        out.hear(kind, line)
+    assert out.numbers == NUMBERS and out.video == Path("a_coached.mp4") and out.stage == "Done in 9 s."
+    assert out.report == ["BICEP CURL: 3 reps", "Note: careful"]
+
+
 # The window itself
 
 class FakeJob:
@@ -109,85 +133,254 @@ class FakeJob:
         self.stopped = True
         self.events.put(("end", 1))
 
+    def says(self, *lines, code=0):
+        for line in lines:
+            self.events.put(("status", line))
+        self.events.put(("end", code))
+
+    def scores(self, tmp_path, **changes):
+        numbers = tmp_path / "numbers.json"
+        numbers.write_text(json.dumps({**NUMBERS, **changes}), encoding="utf-8")
+        self.says(f"Numbers saved: {numbers}", "Done in 9 s.")
+
 
 @pytest.fixture
 def win():
     tk = pytest.importorskip("tkinter")
+    from formcoach import app
+
     settings.save("me", height=165, bench=15)
+    settings.save("Sam", height=180)
     try:
-        w = window.Window(start_job=FakeJob)
+        w = app.Window(start_job=FakeJob)
     except tk.TclError as e:
         if not sys.platform.startswith("linux"):
             raise
         pytest.skip(f"no screen: {e}")
     w.root.withdraw()
     yield w
-    w.root.destroy()
+    w.close()
 
 
 def usable(part):
-    return not part.instate(["disabled"])
+    return part.cget("state") != "disabled"
+
+
+def shown(part):
+    return bool(part.winfo_manager())
+
+
+def make(folder, *names):
+    for name in names:
+        (folder / name).write_text(name)
+    return [folder / name for name in names]
 
 
 def test_it_starts_with_the_remembered_numbers_and_shows_the_bench_only_for_the_press(win):
     assert (win.height.get(), win.bench.get()) == ("165", "15")
-    assert not win.bench_row[1].winfo_manager()
-    win.label.set(PRESS)
-    win.show_bench()
-    assert win.bench_row[1].winfo_manager()
+    assert not shown(win.score.bench_row)
+    win.score.choose_exercise(PRESS)
+    assert shown(win.score.bench_row)
 
 
 def test_a_video_gives_a_hint_but_the_exercise_is_never_picked(win, tmp_path):
-    clip = tmp_path / "Bicep Curl.mp4"
-    clip.touch()
+    clip, = make(tmp_path, "Bicep Curl.mp4")
     win.dropped((str(clip),))
-    assert win.video == clip and CURL in win.hint["text"] and win.label.get() == ""
-    win.start()
-    assert win.job is None and "exercise" in win.status["text"]
+    page = win.score
+    assert page.video == clip and CURL in page.hint.cget("text") and page.label.get() not in LABELS
+    page.start()
+    assert win.job is None and "exercise" in win.status.cget("text")
+    page.hint.invoke()  # agreeing with the hint is one click
+    assert page.label.get() == CURL
 
 
-def test_dropping_a_folder_or_several_files_is_explained(win, tmp_path):
-    win.dropped((str(tmp_path),))
-    assert win.video is None and "one video" in win.status["text"]
+def test_a_new_video_forgets_the_last_exercise_and_weight(win):
+    begin(win, weight="10")
+    win.stop()
+    win.listen()
+    win.score.pick("next.mp4")
+    assert win.score.label.get() not in LABELS and win.score.weight.get() == ""
 
 
-def begin(win):
-    win.pick("set.mp4")
-    win.label.set(CURL)
-    win.start()
+def begin(win, weight=""):
+    page = win.score
+    page.pick("set.mp4")
+    page.choose_exercise(CURL)
+    page.weight.set(weight)
+    page.start()
     return win.job
 
 
 def test_a_whole_run(win, monkeypatch, tmp_path):
-    job = begin(win)
-    assert job.options == command(Path("set.mp4"), "curl", 165)
-    assert usable(win.halt) and not usable(win.go) and not usable(win.play)
+    job, page = begin(win, weight="12,5"), win.score
+    assert job.options == command(Path("set.mp4"), "curl", 165, weight=12.5, numbers=win.numbers)
+    assert shown(page.halt) and not shown(page.go) and not shown(page.play)
     made = tmp_path / "set_coached.mp4"
-    for event in (("status", "Tracking 60 frames..."), ("report", "BICEP CURL: 2 reps"),
-                  ("status", f"Video saved: {made}"), ("status", "Note: careful"), ("status", "Done in 9 s."),
-                  ("end", 0)):
-        job.events.put(event)
+    job.events.put(("report", "BICEP CURL: 3 reps"))
+    job.says("Note: careful", f"Video saved: {made}")
+    job.scores(tmp_path)
     win.listen()
-    said = win.report.get("1.0", "end")
-    assert "BICEP CURL: 2 reps" in said and "Note: careful" in said and win.status["text"] == "Done in 9 s."
-    assert usable(win.go) and usable(win.play) and not usable(win.halt)
+    win.listen()
+    said = page.report.get("1.0", "end")
+    assert "BICEP CURL: 3 reps" in said and "Note: careful" in said
+    assert shown(page.go) and shown(page.play) and not shown(page.halt)
     opened = []
     monkeypatch.setattr(window, "show_file", opened.append)
-    win.play.invoke()
-    win.folder.invoke()
+    page.play.invoke()
+    page.folder.invoke()
     assert opened == [made, tmp_path]
+
+
+def test_the_score_shows_before_the_video_is_drawn(win, tmp_path):
+    job, page = begin(win), win.score
+    numbers = tmp_path / "n.json"
+    numbers.write_text(json.dumps(NUMBERS), encoding="utf-8")
+    job.events.put(("status", f"Numbers saved: {numbers}"))
+    job.events.put(("status", "Drawing the video..."))
+    win.listen()
+    assert win.job and page.points.cget("text") == "84" and "Lower slower" in page.fix.cget("text")
+    assert [chip.cget("text") for chip in page.chips] == ["92", "80", "70"]
+
+
+def test_a_set_with_nothing_to_fix(win, tmp_path):
+    begin(win).scores(tmp_path, fixes=[])
+    win.listen()
+    assert "Nothing to fix" in win.score.fix.cget("text")
 
 
 def test_stop_and_errors_are_shown(win):
     begin(win)
-    win.halt.invoke()
+    win.score.halt.invoke()
     win.listen()
-    assert win.status["text"] == "Stopped." and usable(win.go) and not usable(win.play)
-    job = begin(win)
-    job.events.put(("status", "Error: This looks like a side view."))
-    job.events.put(("end", 1))
+    assert win.status.cget("text") == "Stopped." and shown(win.score.go) and not shown(win.score.play)
+    begin(win).says("Error: This looks like a side view.", code=1)
     win.listen()
-    assert win.status["text"] == "Error: This looks like a side view."
+    assert win.status.cget("text") == "This looks like a side view."
+
+
+def test_a_wrong_weight_is_explained(win):
+    assert begin(win, weight="lots") is None and "kilograms" in win.status.cget("text")
+
+
+# People
+
+def test_another_person_has_their_own_numbers_and_progress(win):
+    assert win.people() == ["me", "Sam"]
+    win.pick_person("Sam")
+    assert (win.height.get(), win.bench.get()) == ("180", "")
+    assert "--person=Sam" in begin(win).options
+
+
+def test_someone_new_can_be_added(win):
+    win.add_person("  Asha ")
+    assert win.person == "Asha" and "Asha" in win.people() and win.height.get() == ""
+    win.add_person("")
+    assert win.person == "Asha"
+    win.add_person("ME")
+    assert win.person == "me"
+
+
+def test_the_person_cannot_change_during_a_run(win):
+    begin(win)
+    assert not usable(win.who)
+
+
+# A whole workout
+
+def test_a_folder_or_several_videos_go_to_the_workout(win, tmp_path):
+    clips = make(tmp_path, "a.mp4", "b curl.mp4", "b curl_coached.mp4", "notes.txt")
+    win.dropped((str(tmp_path),))
+    assert win.page is win.workout and [r.video for r in win.workout.rows] == clips[:2]
+    win.dropped(tuple(map(str, clips[1:2] + clips[3:])))
+    assert [r.video for r in win.workout.rows] == clips[1:2]
+    win.dropped((str(clips[3]),))
+    assert "video" in win.status.cget("text")
+
+
+def fill(win, tmp_path, *names):
+    make(tmp_path, *names)
+    win.dropped((str(tmp_path),))
+    return win.workout
+
+
+def test_workout_exercises_are_only_hinted(win, tmp_path):
+    page = fill(win, tmp_path, "a.mp4", "b curl.mp4")
+    assert not shown(page.rows[0].hint) and shown(page.rows[1].hint)
+    page.start()
+    assert win.job is None and "exercise" in win.status.cget("text")
+    page.rows[1].hint.invoke()
+    assert page.rows[1].exercise() == "curl"
+
+
+def test_a_workout_scores_one_after_the_other_and_sums_up(win, tmp_path):
+    page = fill(win, tmp_path, "a.mp4", "b.mp4", "c.mp4", "d.mp4")
+    for row in page.rows[:3]:
+        row.choose(CURL)
+    page.rows[0].weight.set("10")
+    page.start()
+    assert "--weight=10" in win.job.options and str(tmp_path / "a.mp4") in win.job.options
+    win.job.scores(tmp_path)
+    win.listen()
+    assert "--weight=10" not in win.job.options and str(tmp_path / "b.mp4") in win.job.options
+    win.job.says("Error: This looks like a front view.", code=1)
+    win.listen()
+    win.job.scores(tmp_path)
+    win.listen()
+    assert win.job is None
+    assert "84" in page.rows[0].said.cget("text") and "front view" in page.rows[1].said.cget("text")
+    said = win.status.cget("text")
+    assert "2 sets scored" in said and "1 not scored" in said and "Lowering" in said and "2 of 2 sets" in said
+    page.start()  # only the one that failed is left
+    assert str(tmp_path / "b.mp4") in win.job.options
+
+
+def test_all_mistakes_are_found_before_the_first_set(win, tmp_path):
+    page = fill(win, tmp_path, "a.mp4", "b.mp4")
+    for row in page.rows:
+        row.choose(CURL)
+    page.rows[1].weight.set("lots")
+    page.start()
+    assert win.job is None and "b.mp4" in win.status.cget("text") and "kilograms" in win.status.cget("text")
+
+
+def test_stopping_a_workout_leaves_the_rest(win, tmp_path):
+    page = fill(win, tmp_path, "a.mp4", "b.mp4")
+    for row in page.rows:
+        row.choose(CURL)
+    page.start()
+    page.halt.invoke()
+    win.listen()
+    assert win.job is None and "Stopped" in win.status.cget("text") and shown(page.go)
+
+
+def test_videos_scored_before_are_marked_and_left_alone(win, tmp_path, monkeypatch):
+    monkeypatch.setattr(history, "scored_as", lambda video, person: "curl" if video.name == "a.mp4" else None)
+    page = fill(win, tmp_path, "a.mp4", "b.mp4")
+    assert "Already scored" in page.rows[0].said.cget("text") and page.rows[0].exercise() is None
+
+
+# Progress
+
+def test_progress_shows_the_chart_and_the_numbers(win, tmp_path):
+    from test_chart import CURLS, saved
+
+    win.show("progress")
+    assert "No sets" in win.progress.words.cget("text") and not usable(win.progress.keep)
+    saved(*CURLS, (3, "row", 75, {}))
+    win.show("progress")
+    page = win.progress
+    assert "2026-11-08" in page.words.cget("text") and usable(page.keep) and page.picture.cget("image")
+    page.choose_exercise(chart.EXERCISES["row"].title.capitalize())
+    assert "2026-11-08" not in page.words.cget("text") and "2026-11-03" in page.words.cget("text")
+    page.save_to(tmp_path / "p.png")
+    assert (tmp_path / "p.png").exists() and "p.png" in win.status.cget("text")
+
+
+def test_the_dark_chart_is_dark():
+    from test_chart import CURLS, saved
+
+    saved(*CURLS)
+    assert sum(chart.picture("me", dark=True).getpixel((2, 2))) < 150 < sum(chart.picture("me").getpixel((2, 2)))
 
 
 def test_the_video_line_matches_what_the_command_prints(tmp_path, monkeypatch, capsys):
@@ -199,7 +392,7 @@ def test_the_video_line_matches_what_the_command_prints(tmp_path, monkeypatch, c
     monkeypatch.setattr("formcoach.tracking.track", lambda *a, **k: marks)
     monkeypatch.setattr(cli, "render", lambda source, result, target, workers: target)
     assert cli.main(command(clip, "curl", 165)) == 0
-    assert f"{window.SAVED}{tmp_path / 'set_coached.mp4'}" in capsys.readouterr().err.splitlines()
+    assert f"{SAVED}{tmp_path / 'set_coached.mp4'}" in capsys.readouterr().err.splitlines()
 
 
 def test_the_command_opens_the_window(monkeypatch):
@@ -211,7 +404,7 @@ def test_the_command_opens_the_window(monkeypatch):
 @pytest.mark.parametrize("problem, tries", [("couldn't read file text.tcl", 3), ("no display name", 1)])
 def test_a_hiccup_while_opening_is_tried_again_but_a_missing_screen_is_not(monkeypatch, problem, tries):
     tk = pytest.importorskip("tkinter")
-    from tkinterdnd2 import TkinterDnD
+    from formcoach import app
 
     calls = []
 
@@ -221,12 +414,12 @@ def test_a_hiccup_while_opening_is_tried_again_but_a_missing_screen_is_not(monke
             raise tk.TclError(problem)
         return "window"
 
-    monkeypatch.setattr(TkinterDnD, "Tk", flaky)
+    monkeypatch.setattr(app, "Root", flaky)
     if tries == 1:
         with pytest.raises(tk.TclError):
-            window._root()
+            app._root()
     else:
-        assert window._root() == "window"
+        assert app._root() == "window"
     assert len(calls) == tries
 
 
@@ -236,7 +429,7 @@ def test_no_screen_is_explained(monkeypatch, capsys):
     def fail():
         raise tk.TclError("no display")
 
-    monkeypatch.setattr(window, "Window", fail)
+    monkeypatch.setattr("formcoach.app.Window", fail)
     assert cli.main(["window"]) == 1
     assert "could not open a window" in capsys.readouterr().err
 

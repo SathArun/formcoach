@@ -73,11 +73,17 @@ Existing files are never overwritten.
 formcoach window
 ```
 
-Drop in a video or click to choose one, pick the exercise, check your height and press Start. The report appears in the
-window, with buttons to open the coached video or its folder. You can stop at any time. The scores are the same as with the
-command, and count for your progress in the same way.
+The window follows the light or dark mode of your computer and has three pages:
 
-The window scores one video at a time, always for yourself. For a folder, someone else, or the options above, use the command.
+- **Score a set.** Drop in a video or click to choose one, pick the exercise, check your height, add the weight if you like and
+  press Start. The scores show as soon as they are known, while the coached video is still being drawn.
+- **Whole workout.** Choose or drop a folder, or drop several videos. Say which exercise each one shows and press Start: they are
+  scored one after the other. A video that cannot be scored says why, and does not stop the others. Unlike with the
+  `workout` command, the camera angle of a video is only checked when its turn comes.
+- **Progress.** Your scores over time, for all exercises or one, with a button to save the picture.
+
+Pick who is training at the bottom left: everyone has their own progress, height and bench angle. You can stop at any time. The
+scores are the same as with the command. For the other options above, use the command.
 On Linux you may need to install Tk first, for example with `sudo apt install python3-tk`.
 
 ## Score a whole workout
@@ -198,7 +204,8 @@ The idea, the 100-point scoring and many of the form limits come from a workout-
 [Arshman Khalid](https://arshmankhalid.com) ([@arshman on Instagram](https://www.instagram.com/arshman)). Thank you!
 
 Pose tracking by [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0). Video writing by FFmpeg through
-[imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg). Text in the DejaVu fonts
+[imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg). The window is built with
+[CustomTkinter](https://github.com/TomSchimansky/CustomTkinter). Text in the DejaVu fonts
 ([license](src/formcoach/fonts/LICENSE_DEJAVU.txt)).
 
 ## License

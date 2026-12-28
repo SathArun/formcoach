@@ -1,5 +1,6 @@
 """Run the formcoach command in the background, so a window can show how it is going and stop it."""
 
+import json
 import os
 import queue
 import signal
@@ -7,18 +8,48 @@ import subprocess
 import sys
 import tempfile
 import threading
+from pathlib import Path
 
 WINDOWS = os.name == "nt"
+SAVED, COUNTED = "Video saved: ", "Numbers saved: "  # how the command announces its files
 
 
-def command(video, exercise, height, bench=None, coached=True):
-    """The options for scoring one video. `bench` None means the angle is not known."""
+def command(video, exercise, height, bench=None, coached=True, weight=None, person="me", numbers=None):
+    """The options for scoring one video. `bench` or `weight` None means it is not known."""
     out = [str(video), "--exercise", exercise, "--height", f"{height:g}"]
     if exercise == "press":
         out += ["--bench", "off" if bench is None else f"{bench:g}"]
     if not coached:
         out.append("--no-video")
-    return out
+    if weight is not None:
+        out.append(f"--weight={weight:g}")
+    if numbers:
+        out.append(f"--json={numbers}")
+    return [*out, f"--person={person}"]  # with "=", so a name may start with a dash
+
+
+class Outcome:
+    """What one command has said so far."""
+
+    def __init__(self):
+        self.report, self.stage, self.video, self.numbers = [], "Starting...", None, None
+
+    def hear(self, kind, line):
+        if kind == "report" or line.startswith("Note: "):
+            self.report.append(line)
+        elif line.startswith(SAVED):
+            self.video = Path(line[len(SAVED):])
+        elif line.startswith(COUNTED):
+            self.numbers = json.loads(Path(line[len(COUNTED):]).read_text(encoding="utf-8"))
+        elif line.strip():
+            self.stage = line
+
+    @property
+    def problem(self):
+        """Why it failed, in the words of the command if it gave any."""
+        start = "Error: "
+        return (self.stage[len(start):] if self.stage.startswith(start) else
+                f"Something went wrong. The last thing I heard was: {self.stage}")
 
 
 class Job:

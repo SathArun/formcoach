@@ -33,3 +33,8 @@ def save(person, **new):
     mine = {k: v for k, v in {**people.get(person, {}), **new}.items() if v is not None}
     if mine != people.get(person, {}):
         write_json(path(), {"version": 1, "people": {**people, person: mine}})
+
+
+def people():
+    """The names of everyone with saved settings."""
+    return list(_everyone())

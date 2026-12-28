@@ -71,8 +71,8 @@ def as_dict(result):
         checks = {}
         for key, limit in result.limits.items():
             value = r.values[key]
-            checks[key] = {"value": None if value is None else limit.rounded(value), "unit": limit.unit,
-                           "good": limit.good, "bad": limit.bad, "grade": GRADES[r.grades[key]],
+            checks[key] = {"name": limit.name, "value": None if value is None else limit.rounded(value),
+                           "unit": limit.unit, "good": limit.good, "bad": limit.bad, "grade": GRADES[r.grades[key]],
                            "points_lost": round(points(value, limit), 1)}
         reps.append({"score": r.score, "partial": r.partial, "start_s": round(r.start / fps, 2),
                      "end_s": round(r.end / fps, 2), "seconds": r.phases, "checks": checks})
