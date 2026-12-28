@@ -3,6 +3,7 @@
 import json
 import os
 import queue
+import re
 import signal
 import subprocess
 import sys
@@ -10,8 +11,14 @@ import tempfile
 import threading
 from pathlib import Path
 
+from .window import LABELS
+
 WINDOWS = os.name == "nt"
 SAVED, COUNTED = "Video saved: ", "Numbers saved: "  # how the command announces its files
+# Advice about options, in the words of the window.
+PLAIN = [(rf"--exercise {name}(?![\w-])", f'the exercise "{label}"') for label, name in LABELS.items()] + [
+    ("--exercise", "the exercise"), ("Add --bench with", "Fill in"),
+    (r"point to it with --start and --end \(seconds\)", "cut the video so that it shows only the set")]
 
 
 def command(video, exercise, height, bench=None, coached=True, weight=None, person="me", numbers=None):
@@ -35,6 +42,9 @@ class Outcome:
         self.report, self.stage, self.video, self.numbers = [], "Starting...", None, None
 
     def hear(self, kind, line):
+        if not line.startswith((SAVED, COUNTED)):
+            for option, words in PLAIN:
+                line = re.sub(option, words, line)
         if kind == "report" or line.startswith("Note: "):
             self.report.append(line)
         elif line.startswith(SAVED):

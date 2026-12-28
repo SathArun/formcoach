@@ -123,6 +123,18 @@ def test_an_outcome_collects_what_the_command_says(tmp_path):
     assert out.report == ["BICEP CURL: 3 reps", "Note: careful"]
 
 
+def test_advice_about_options_is_put_in_the_words_of_the_window():
+    out = Outcome()
+    out.hear("report", "Note: I did not score your back. Add --bench with the backrest's lean in degrees to include it.")
+    out.hear("status", "Error: I saw nobody. Check --exercise, and film from the side.")
+    assert out.problem == "I saw nobody. Check the exercise, and film from the side."
+    assert "Fill in the backrest's lean" in out.report[0]
+    out.hear("status", "Error: This looks like a front view. Use --exercise curl-front for it.")
+    assert 'Use the exercise "Curl, filmed from the front" for it' in out.problem
+    out.hear("status", "Error: If a set is there, point to it with --start and --end (seconds).")
+    assert "--" not in out.problem
+
+
 # The window itself
 
 class FakeJob:
