@@ -274,7 +274,7 @@ class Row:
         box = self.box = card(page.list)
         box.grid(row=n, column=0, sticky="ew", pady=(0, 8), padx=(0, 6))
         box.columnconfigure(0, weight=1)
-        name = text(box, f"\u25b6  {video.name}", 14, bold=True, wraplength=210, cursor="hand2")
+        name = text(box, f"\u25b6\u00a0\u00a0{video.name}", 14, bold=True, wraplength=210, cursor="hand2")
         name.grid(row=0, column=0, sticky="w", padx=16, pady=(10, 0))
         name.bind("<Button-1>", lambda _: self.view())
         name.bind("<Enter>", lambda _: name.configure(text_color=ACCENT))
