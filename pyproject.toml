@@ -1,0 +1,44 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "formcoach"
+dynamic = ["version"]
+description = "Score side-view curls, rows and push-ups from a phone video, on your own computer."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "src/formcoach/fonts/LICENSE_DEJAVU.txt"]
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "mediapipe==0.10.21",
+    "opencv-contrib-python>=4.10,<4.12",
+    "numpy>=1.26,<2",
+    "scipy>=1.13",
+    "pillow>=10.3",
+    "imageio-ffmpeg>=0.5",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+formcoach = "formcoach.cli:main"
+
+[tool.hatch.version]
+path = "src/formcoach/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/formcoach"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
+filterwarnings = ["error::RuntimeWarning"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["B", "E", "F", "I", "UP"]
+ignore = ["B905", "E731"]

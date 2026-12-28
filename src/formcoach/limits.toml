@@ -1,0 +1,31 @@
+# Scoring limits. Every rep starts at 100: minus 4 for "slightly off", minus 8 for "bad".
+#   good : at or beyond this value the check is good
+#   bad  : past this value the check is bad; anything in between is slightly off
+# If good < bad, smaller numbers are better. If good > bad, bigger numbers are better.
+# Copy this file, edit it and pass it with --limits my_limits.toml.
+
+[curl]
+bottom   = { name = "Arm straight at bottom", unit = "deg", good = 150, bad = 140, cue = "Straighten your arms at the bottom, {v}, aim for {good}+" }
+top      = { name = "Full curl at top", unit = "deg", good = 55, bad = 70, cue = "Curl higher, elbow {v}, aim for {good} or less" }
+pinned   = { name = "Elbow pinned", unit = "deg", good = 15, bad = 25, cue = "Pin your elbows, they drift {v}, aim under {good}" }
+swing    = { name = "No torso swing", unit = "deg", good = 5, bad = 10, cue = "Stop swinging, torso moves {v}, aim under {good}" }
+shoulder = { name = "Shoulder stays down", unit = "cm", good = 2.5, bad = 4, cue = "Keep shoulders down, they rise {v}, aim under {good}" }
+squeeze  = { name = "Squeeze at top", unit = "s", good = 0.3, bad = 0.15, cue = "Hold the top, {v} now, aim for {good}+" }
+lowering = { name = "Lowering", unit = "s", good = 1.5, bad = 1.0, cue = "Lower slower, {v} down, aim for 2 s" }
+
+[row]
+bottom   = { name = "Full stretch at bottom", unit = "deg", good = 155, bad = 140, cue = "Stretch fully at the bottom, {v}, aim for {good}+" }
+top      = { name = "Elbow bent at top", unit = "deg", good = 90, bad = 105, cue = "Pull higher, elbow {v}, aim for {good} or less" }
+hip      = { name = "Weight reaches hip", unit = "cm", good = 4, bad = 10, cue = "Pull to your hip, {v} short, aim within {good}" }
+torso    = { name = "Torso still", unit = "deg", good = 10, bad = 18, cue = "Keep your torso still, it rises {v}, aim under {good}" }
+hips     = { name = "Hips still", unit = "cm", good = 6, bad = 9, cue = "Keep your hips still, they move {v}, aim under {good}" }
+squeeze  = { name = "Squeeze at top", unit = "s", good = 0.4, bad = 0.2, cue = "Hold the top, {v} now, aim for {good}+" }
+lowering = { name = "Lowering", unit = "s", good = 1.5, bad = 1.0, cue = "Lower slower, {v} down, aim for 2 s" }
+
+[pushup]
+depth    = { name = "Depth (elbow)", unit = "deg", good = 90, bad = 105, cue = "Go deeper, elbow {v}, aim for {good} or less" }
+lockout  = { name = "Full lockout", unit = "deg", good = 160, bad = 150, cue = "Lock out at the top, elbow {v}, aim for {good}+" }
+body     = { name = "Body straight", unit = "deg", good = 165, bad = 155, cue = "Keep your body straight, {v}, aim for {good}+" }
+hips     = { name = "Hips in line", unit = "cm", good = 4, bad = 8, cue = "Keep hips in line, {v} off, aim under {good}" }
+head     = { name = "Head neutral", unit = "deg", good = 150, bad = 140, cue = "Keep your head in line, {v}, aim for {good}+" }
+lowering = { name = "Lowering", unit = "s", good = 1.0, bad = 0.6, cue = "Lower slower, {v} down, aim for 1.5 s" }

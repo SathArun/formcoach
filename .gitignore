@@ -1,0 +1,21 @@
+# Never commit workout videos or body-tracking data: they show real people and stay in the history.
+*.mp4
+*.MP4
+*.mov
+*.MOV
+*.m4v
+*.avi
+*.mkv
+*.webm
+*.npz
+*_coached*
+*.json
+
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+build/
+dist/
