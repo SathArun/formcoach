@@ -164,7 +164,7 @@ def win():
     settings.save("me", height=165, bench=15)
     settings.save("Sam", height=180)
     try:
-        w = app.Window(start_job=FakeJob)
+        w = app.Window(start_job=FakeJob, start_look=FakeJob)
     except tk.TclError as e:
         if not sys.platform.startswith("linux"):
             raise
@@ -392,6 +392,89 @@ def test_clicking_a_name_plays_the_video(win, tmp_path, monkeypatch):
     row = fill(win, tmp_path, "a.mp4").rows[0]
     row.view()
     assert opened == [tmp_path / "a.mp4"]
+
+
+# Suggestions from the video
+
+def sees(win, video, exercise):
+    win.looker.events.put(("report", json.dumps([str(video), exercise])))
+    win.hear_look()
+
+
+def test_the_video_gives_a_suggestion_that_must_be_accepted(win, tmp_path):
+    clip, = make(tmp_path, "IMG_1.mp4")
+    page = win.score
+    page.pick(clip)
+    assert win.looker.options == [str(clip)] and "Looking" in page.hint.cget("text")
+    page.hint.invoke()
+    assert page.label.get() not in LABELS
+    sees(win, clip, "curl")
+    assert CURL in page.hint.cget("text") and page.label.get() not in LABELS
+    page.hint.invoke()
+    assert page.label.get() == CURL
+
+
+def test_what_the_video_shows_beats_the_file_name(win, tmp_path):
+    clip, = make(tmp_path, "Overhead Press.mp4")
+    win.score.pick(clip)
+    assert "Standing press" in win.score.hint.cget("text")
+    sees(win, clip, None)  # not sure: the name is still a hint
+    assert "Standing press" in win.score.hint.cget("text")
+    win.seen.clear()
+    win.score.pick(clip)
+    sees(win, clip, "curl")
+    assert CURL in win.score.hint.cget("text")
+
+
+def test_no_suggestion_when_nothing_is_recognised(win, tmp_path):
+    clip, = make(tmp_path, "IMG_1.mp4")
+    win.score.pick(clip)
+    sees(win, clip, None)
+    assert not shown(win.score.hint)
+
+
+def test_a_choice_already_made_is_left_alone(win, tmp_path):
+    clip, = make(tmp_path, "IMG_1.mp4")
+    win.score.pick(clip)
+    win.score.choose_exercise(PRESS)
+    sees(win, clip, "curl")
+    assert win.score.label.get() == PRESS and not shown(win.score.hint)
+
+
+def test_every_video_of_a_workout_is_looked_at_once(win, tmp_path):
+    page = fill(win, tmp_path, "a.mp4", "b.mp4", "c.mp4")
+    a, b, c = page.rows
+    assert win.looker.options == [str(r.video) for r in page.rows] and "Looking" in b.said.cget("text")
+    sees(win, a.video, "row")
+    sees(win, b.video, None)
+    assert "Row?" in a.hint.cget("text") and shown(a.hint) and a.exercise() is None
+    assert not shown(b.hint) and "not sure" in b.said.cget("text") and "Looking" in c.said.cget("text")
+    c.drop.invoke()
+    sees(win, c.video, "curl")  # removed meanwhile
+    win.looker.events.put(("end", 0))
+    win.hear_look()
+    assert win.looker is None
+    win.dropped((str(tmp_path),))
+    assert win.looker is None  # all seen before
+    assert "Row?" in page.rows[0].hint.cget("text")
+
+
+def test_scoring_comes_first_and_looking_goes_on_afterwards(win, tmp_path):
+    page = fill(win, tmp_path, "a.mp4", "b.mp4")
+    looker = win.looker
+    page.rows[0].choose(CURL)
+    page.start()
+    assert looker.stopped and win.looker is None and "Looking" not in page.rows[1].said.cget("text")
+    win.job.scores(tmp_path)
+    win.listen()
+    assert win.looker.options == [str(page.rows[1].video)]
+
+
+def test_a_look_that_breaks_off_leaves_no_message(win, tmp_path):
+    page = fill(win, tmp_path, "a.mp4")
+    win.looker.events.put(("end", 1))
+    win.hear_look()
+    assert "Looking" not in page.rows[0].said.cget("text")
 
 
 # Progress

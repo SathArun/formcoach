@@ -1,11 +1,14 @@
 """Suggesting the exercise from a quick look at the video."""
 
+import json
+
 import numpy as np
 import pytest
 import synth
 from test_precheck import SETS, some
 
-from formcoach.guess import SAMPLES, guess
+from formcoach import tracking
+from formcoach.guess import SAMPLES, guess, main
 from formcoach.pose import ELBOW, HIP, KNEE, SHOULDER, WRIST
 
 
@@ -92,3 +95,14 @@ def test_a_view_between_side_and_front_gives_no_press():
     torso = np.linalg.norm(marks[0, SHOULDER, :2] - marks[0, HIP, :2])
     marks[:, SHOULDER, 0], marks[:, SHOULDER + 1, 0] = middle + 0.21 * torso, middle - 0.21 * torso
     assert guess(marks, 1280, 1280) is None
+
+
+def test_the_command_answers_for_every_video_even_a_broken_one(tmp_path, monkeypatch, capsys):
+    from test_video import make_clip
+
+    good, bad = make_clip(tmp_path / "ü.mp4", 60, audio=False), tmp_path / "bad.mp4"
+    bad.write_text("broken")
+    monkeypatch.setattr(tracking, "glimpse", lambda path, first, last, count=24: some(synth.curl(5), count))
+    main([str(bad), str(good)])
+    assert [json.loads(line) for line in capsys.readouterr().out.splitlines()] == [[str(bad), None],
+                                                                                  [str(good), "curl"]]

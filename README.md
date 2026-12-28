@@ -73,7 +73,7 @@ Existing files are never overwritten.
 formcoach window
 ```
 
-The window follows the light or dark mode of your computer and has three pages:
+The window follows the light or dark mode of your computer and has three pages, with suggestions to help you fill them in:
 
 - **Score a set.** Drop in a video or click to choose one, pick the exercise, check your height, add the weight if you like and
   press Start. The scores show as soon as they are known, while the coached video is still being drawn.
@@ -81,6 +81,9 @@ The window follows the light or dark mode of your computer and has three pages:
   exercise it shows, and press Start. The ✕ takes a video off the list, not off your computer. They are
   scored one after the other. A video that cannot be scored says why, and does not stop the others. Unlike with the
   `workout` command, the camera angle of a video is only checked when its turn comes.
+- **Suggestions.** On both pages formcoach looks at the video for a few seconds and suggests the exercise. Click the suggestion to
+  accept it; nothing is picked for you. It says nothing when it is not sure. It got all 16 videos it was tried on right, 4 of
+  which were kept aside while it was built, but they show only two people, and most exercises only once. So do check it.
 - **Progress.** Your scores over time, for all exercises or one, with a button to save the picture.
 
 Pick who is training at the bottom left: everyone has their own progress, height and bench angle. You can stop at any time. The

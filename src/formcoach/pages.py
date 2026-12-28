@@ -86,7 +86,7 @@ def field(master, row, column, title, variable):
 class ScorePage(Page):
     def __init__(self, win):
         super().__init__(win, "Score a set")
-        self.video = self.made = None
+        self.video = self.made = self.guess = None
         self.label, self.weight = tk.StringVar(win.root, PICK), tk.StringVar(win.root)
         page = plain(self.body)
         page.grid(row=1, column=0, sticky="nsew")
@@ -173,14 +173,24 @@ class ScorePage(Page):
         self.drop.configure(text=self.video.name)
         self.weight.set("")
         self.choose_exercise(PICK)  # a new video may show another exercise, so it is always asked
-        self.guess = label_of(suggest(self.video.name))
-        self.hint.configure(text=f"Is it this? {self.guess}" if self.guess else "")
-        show(self.hint, bool(self.guess))
         self.clear()
         self.win.say("")
+        self.win.look([self.video])
+        self.looked()
+
+    def looked(self):
+        """Show what the video looks like, else what its name says, until an exercise is picked."""
+        if not self.video or self.label.get() in LABELS:
+            return
+        seen = label_of(self.win.seen.get(self.video))
+        self.guess = seen or label_of(suggest(self.video.name))
+        self.hint.configure(text=f"{'It looks like this' if seen else 'Is it this?'}: {self.guess}".replace("?:", "?")
+                            if self.guess else "Looking at the video...")
+        show(self.hint, bool(self.guess) or self.win.looking(self.video))
 
     def accept(self):
-        self.choose_exercise(self.guess)
+        if self.guess:
+            self.choose_exercise(self.guess)
 
     def choose_exercise(self, label):
         self.label.set(label)
@@ -274,17 +284,19 @@ class Row:
         box = self.box = card(page.list)
         box.grid(row=n, column=0, sticky="ew", pady=(0, 8), padx=(0, 6))
         box.columnconfigure(0, weight=1)
-        name = text(box, f"\u25b6\u00a0\u00a0{video.name}", 14, bold=True, wraplength=210, cursor="hand2")
+        name = text(box, f"\u25b6\u00a0\u00a0{video.name}", 14, bold=True, wraplength=290, cursor="hand2")
         name.grid(row=0, column=0, sticky="w", padx=16, pady=(10, 0))
         name.bind("<Button-1>", lambda _: self.view())
         name.bind("<Enter>", lambda _: name.configure(text_color=ACCENT))
         name.bind("<Leave>", lambda _: name.configure(text_color=INK))
-        self.said = text(box, f"Already scored as {TITLES[done].lower()}. Pick an exercise to score it again."
+        below = plain(box)
+        below.grid(row=1, column=0, columnspan=5, sticky="w", padx=16, pady=(0, 8))
+        self.said = text(below, f"Already scored as {TITLES[done].lower()}. Pick an exercise to score it again."
                          if done else "", 12, color=SOFT, wraplength=700)
-        self.said.grid(row=1, column=0, columnspan=5, sticky="w", padx=16, pady=(0, 8))
-        self.guess = None if done else label_of(suggest(video.name))
-        self.hint = button(box, f"{TITLES[LABELS[self.guess]]}?" if self.guess else "", lambda: self.choose(self.guess),
-                           width=90, height=30, text_color=ACCENT, fg_color="transparent")
+        self.said.grid(row=0, column=0)
+        self.done, self.guess = done, None
+        self.hint = button(below, "", lambda: self.choose(self.guess),
+                           width=40, height=24, text_color=ACCENT, fg_color="transparent")
         self.hint.grid(row=0, column=1, padx=4)
         self.label, self.weight = tk.StringVar(box, PICK), tk.StringVar(box)
         self.menu = menu(box, [*LABELS, "Leave out"], self.choose, width=325)
@@ -298,7 +310,23 @@ class Row:
         self.drop = button(box, "\u2715", lambda: page.remove(self), width=32, height=32, text_color=SOFT,
                            fg_color="transparent")
         self.drop.grid(row=0, column=4, padx=(2, 10), pady=(10, 0))
-        show(self.hint, bool(self.guess))
+        self.looked()
+
+    def looked(self):
+        """Show what the video looks like, else what its name says."""
+        if self.done:
+            show(self.hint, False)
+            return
+        win = self.page.win
+        seen = win.seen.get(self.video)
+        self.guess = label_of(seen or suggest(self.video.name))
+        self.hint.configure(text=f"{TITLES[LABELS[self.guess]]}?" if self.guess else "")
+        show(self.hint, bool(self.guess) and not self.exercise())
+        if not self.exercise() and not self.outcome:
+            named = " The name says:" if self.guess and not seen else ""
+            self.say(f"Looking at the video...{named}" if win.looking(self.video) else
+                     named.strip() if self.video not in win.seen else
+                     "The video looks like this:" if seen else f"I am not sure which exercise this is.{named}")
 
     def view(self):
         """Play the video, to see which exercise it is."""
@@ -311,7 +339,7 @@ class Row:
         self.label.set(label if label in LABELS else PICK)
         self.outcome = None
         self.say("")
-        show(self.hint, bool(self.guess) and not self.exercise())
+        self.looked()
         self.page.count()
 
     def say(self, what, color=SOFT):
@@ -375,6 +403,15 @@ class WorkoutPage(Page):
         show(self.empty, not self.rows)
         self.win.say("")
         self.count()
+        self.look()
+
+    def look(self):
+        self.win.look([row.video for row in self.rows if not row.done and not row.exercise()])
+        self.looked()
+
+    def looked(self):
+        for row in self.rows:
+            row.looked()
 
     def remove(self, row):
         """Take a video off the list. The file itself stays where it is."""
@@ -417,6 +454,7 @@ class WorkoutPage(Page):
             row.say("Waiting")
         self.queue, self.total, self.last = jobs, len(jobs), [row for row, _ in jobs]
         self.next()
+        self.looked()
 
     def next(self):
         self.row, options = self.queue.pop(0)
@@ -452,6 +490,7 @@ class WorkoutPage(Page):
         """One line about the whole workout."""
         self.busy(False)
         self.count()
+        self.look()
         scored = [row.outcome.numbers for row in self.last if row.outcome and row.outcome.numbers]
         said = f"{start}{len(scored)} set{'' if len(scored) == 1 else 's'} scored"
         if scored:

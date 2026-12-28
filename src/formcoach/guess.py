@@ -4,12 +4,16 @@ Only ever a suggestion: the person confirms it. When two exercises look alike, o
 know, there is no suggestion.
 """
 
+import json
+import sys
+from pathlib import Path
+
 import numpy as np
 
-from . import tracking
-from .exercises import EXERCISES
+from . import FormCoachError, tracking
 from .pose import ANKLE, ELBOW, HIP, KNEE, SHOULDER, WRIST, angle, incline
 from .precheck import ENOUGH, SIDE_ON, WrongView, look
+from .video import probe
 
 SAMPLES = 48  # with 24, a seated press showed its low position only once
 HALFWAY = 0.38  # shoulders wider than this, but not SIDE_ON yet, may be a side or an angled view
@@ -86,8 +90,16 @@ def _guess(marks):
     return None
 
 
-def from_video(path, info):
-    """Look at a video file. Takes several seconds."""
-    exercise = guess(tracking.glimpse(path, 0, info.frames, SAMPLES), info.width, info.height)
-    assert exercise is None or exercise in EXERCISES
-    return exercise
+def main(videos=None):
+    """Look at each video and print [video, exercise or null] as one line of JSON."""
+    for video in sys.argv[1:] if videos is None else videos:
+        try:
+            info = probe(Path(video))
+            exercise = guess(tracking.glimpse(Path(video), 0, info.frames, SAMPLES), info.width, info.height)
+        except (FormCoachError, OSError, ValueError):  # scoring it will explain what is wrong
+            exercise = None
+        print(json.dumps([video, exercise]), flush=True)
+
+
+if __name__ == "__main__":
+    main()

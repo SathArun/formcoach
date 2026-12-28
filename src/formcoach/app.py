@@ -1,6 +1,8 @@
 """The window: a menu at the side, one page at a time, and what is running at the bottom."""
 
+import json
 import os
+import sys
 import tempfile
 import time
 import tkinter as tk
@@ -45,8 +47,13 @@ def _title(person):
     return "Me" if person == "me" else person
 
 
+def _start_look(videos):
+    return Job(videos, program=(sys.executable, "-m", "formcoach.guess"))
+
+
 class Window:
-    def __init__(self, start_job=Job):
+    def __init__(self, start_job=Job, start_look=_start_look):
+        self.start_look, self.looker, self.seen = start_look, None, {}  # seen: what each video looks like, or None
         self.start_job, self.job, self.outcome, self.began = start_job, None, None, 0
         self.scratch = tempfile.TemporaryDirectory(prefix="formcoach_window_", ignore_cleanup_errors=True)
         self.numbers = Path(self.scratch.name) / "numbers.json"
@@ -177,10 +184,42 @@ class Window:
         else:
             self.say("That is not a video I can read. Drop a video, several videos or a folder.")
 
+    # Suggestions
+
+    def look(self, videos):
+        """See in the background which exercise these videos show. The page in view hears it through looked()."""
+        self.stop_look()
+        videos = [str(v) for v in videos if v not in self.seen]
+        if videos and not self.job:
+            self.looker = self.start_look(videos)
+            self.root.after(200, self.hear_look)
+
+    def hear_look(self):
+        while self.looker and not self.looker.events.empty():
+            kind, what = self.looker.events.get()
+            if kind == "report":
+                video, exercise = json.loads(what)
+                self.seen[Path(video)] = exercise
+            elif kind == "end":
+                self.looker = None
+            for page in (self.score, self.workout):
+                page.looked()
+        if self.looker:
+            self.root.after(200, self.hear_look)
+
+    def looking(self, video):
+        return self.looker is not None and video not in self.seen
+
+    def stop_look(self):
+        if self.looker:
+            looker, self.looker = self.looker, None
+            looker.stop()
+
     # Running
 
     def run(self, options, news, end):
         """Run one command. `news(outcome)` is called when it says something, `end(outcome, code)` when it is over."""
+        self.stop_look()  # scoring needs the whole computer
         self.outcome, self.news, self.end, self.began = Outcome(), news, end, time.monotonic()
         self.job = self.start_job(options)
         self.busy(True)
@@ -227,6 +266,7 @@ class Window:
         self.status.configure(text=what)
 
     def close(self):
+        self.stop_look()
         self.stop()
         self.root.destroy()
         self.scratch.cleanup()
