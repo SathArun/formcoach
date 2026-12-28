@@ -6,7 +6,7 @@ service is involved.
 
 ![Two Romanian deadlift reps with the skeleton, live score and coaching line drawn on the video](docs/demo.gif)
 
-> **Beta (0.7).** Tuned on one person's videos and tried on a second person's. The scores have not been compared with a qualified trainer's.
+> **Beta (0.8).** Tuned on one person's videos and tried on a second person's. The scores have not been compared with a qualified trainer's.
 > This is not medical advice: if something hurts, stop and see a professional.
 
 | `--exercise` | What it scores | Film from |
