@@ -12,7 +12,7 @@ import pytest
 
 from formcoach import FormCoachError, chart, cli, history, settings, window
 from formcoach.exercises import EXERCISES
-from formcoach.job import SAVED, Job, Outcome, command
+from formcoach.job import CLIP, NO_CLIP, SAVED, Job, Outcome, command
 from formcoach.window import LABELS, read_form
 
 PRESS = next(label for label, name in LABELS.items() if name == "press")
@@ -56,6 +56,12 @@ def test_an_empty_bench_angle_is_forgotten_not_reused():
 
 def test_an_unknown_weight_is_not_sent():
     assert "--weight" not in " ".join(command("a.mp4", "curl", 165))
+
+
+def test_the_best_and_worst_clip_is_only_asked_for_when_wanted():
+    asked = [cli.parser().parse_args(command("a.mp4", "curl", 165, **clip)).best_worst
+             for clip in ({}, {"best_worst": False}, {"best_worst": True})]
+    assert asked == [False, False, True]
 
 
 @pytest.mark.parametrize("form, why", [
@@ -121,6 +127,19 @@ def test_an_outcome_collects_what_the_command_says(tmp_path):
         out.hear(kind, line)
     assert out.numbers == NUMBERS and out.video == Path("a_coached.mp4") and out.stage == "Done in 9 s."
     assert out.report == ["BICEP CURL: 3 reps", "Note: careful"]
+
+
+def test_an_outcome_knows_the_best_and_worst_clip():
+    out = Outcome()
+    out.hear("status", f"{CLIP}a_best_worst.mp4")
+    assert out.clip == Path("a_best_worst.mp4") and out.video is None
+
+
+def test_a_missing_best_and_worst_clip_is_explained_in_the_report():
+    out = Outcome()
+    out.hear("status", f"{NO_CLIP}it needs two full reps with different scores.")
+    out.hear("status", "Done in 9 s.")
+    assert out.clip is None and "two full reps" in out.report[0]
 
 
 def test_advice_about_options_is_put_in_the_words_of_the_window():
@@ -243,6 +262,28 @@ def test_a_whole_run(win, monkeypatch, tmp_path):
     assert opened == [made, tmp_path]
 
 
+def test_the_best_and_worst_clip_can_be_opened_without_a_coached_video(win, monkeypatch, tmp_path):
+    page, made = win.score, tmp_path / "set_best_worst.mp4"
+    win.coached.set(False)
+    page.clip_tick.toggle()
+    job = begin(win)
+    assert "--best-worst" in job.options and "--no-video" in job.options and not usable(page.clip_tick)
+    job.says(f"{CLIP}{made}", "Done in 9 s.")
+    win.listen()
+    assert shown(page.watch) and shown(page.folder) and not shown(page.play)
+    opened = []
+    monkeypatch.setattr(window, "show_file", opened.append)
+    page.watch.invoke()
+    page.folder.invoke()
+    assert opened == [made, tmp_path]
+    page.pick("next.mp4")
+    assert not shown(page.watch) and not shown(page.folder)
+
+
+def test_the_best_and_worst_clip_is_off_until_ticked(win):
+    assert "--best-worst" not in begin(win).options
+
+
 def test_the_score_shows_before_the_video_is_drawn(win, tmp_path):
     job, page = begin(win), win.score
     numbers = tmp_path / "n.json"
@@ -344,6 +385,18 @@ def test_a_workout_scores_one_after_the_other_and_sums_up(win, tmp_path):
     assert "2 sets scored" in said and "1 not scored" in said and "Lowering" in said and "2 of 2 sets" in said
     page.start()  # only the one that failed is left
     assert str(tmp_path / "b.mp4") in win.job.options
+
+
+def test_a_workout_can_make_best_and_worst_clips(win, tmp_path):
+    page = fill(win, tmp_path, "a.mp4", "b.mp4")
+    for row in page.rows:
+        row.choose(CURL)
+    page.clip_tick.toggle()
+    page.start()
+    assert "--best-worst" in win.job.options and not usable(page.clip_tick)
+    win.job.scores(tmp_path)
+    win.listen()
+    assert "--best-worst" in win.job.options
 
 
 def test_all_mistakes_are_found_before_the_first_set(win, tmp_path):
@@ -511,6 +564,21 @@ def test_the_video_line_matches_what_the_command_prints(tmp_path, monkeypatch, c
     monkeypatch.setattr(cli, "render", lambda source, result, target, workers: target)
     assert cli.main(command(clip, "curl", 165)) == 0
     assert f"{SAVED}{tmp_path / 'set_coached.mp4'}" in capsys.readouterr().err.splitlines()
+
+
+@pytest.mark.parametrize("line", [CLIP, NO_CLIP])
+def test_the_best_and_worst_line_matches_what_the_command_prints(tmp_path, monkeypatch, capsys, line):
+    target = tmp_path / "set_best_worst.mp4"
+    import synth
+    from test_video import make_clip, small
+
+    marks = small(synth.curl(2))
+    clip = make_clip(tmp_path / "set.mp4", len(marks), audio=False)
+    monkeypatch.setattr("formcoach.tracking.track", lambda *a, **k: marks)
+    monkeypatch.setattr("formcoach.best_worst.make", lambda *a: target if line == CLIP else None)
+    assert cli.main(command(clip, "curl", 165, coached=False, best_worst=True)) == 0
+    said = [x for x in capsys.readouterr().err.splitlines() if x.startswith(line)]
+    assert len(said) == 1 and (line == NO_CLIP or said[0] == f"{CLIP}{target}")
 
 
 def test_the_command_opens_the_window(monkeypatch):

@@ -72,6 +72,7 @@ class Window:
         self.person, self.added = "me", []
         self.height, self.bench = tk.StringVar(root), tk.StringVar(root)
         self.coached = tk.BooleanVar(root, value=True)
+        self.best_worst = tk.BooleanVar(root, value=False)
 
         side = ctk.CTkFrame(root, fg_color=SIDE, corner_radius=0, width=200)
         side.grid(row=0, column=0, rowspan=2, sticky="ns")

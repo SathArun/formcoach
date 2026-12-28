@@ -15,19 +15,23 @@ from .window import LABELS
 
 WINDOWS = os.name == "nt"
 SAVED, COUNTED = "Video saved: ", "Numbers saved: "  # how the command announces its files
+CLIP, NO_CLIP = "Best and worst rep saved: ", "No best and worst clip: "
 # Advice about options, in the words of the window.
 PLAIN = [(rf"--exercise {name}(?![\w-])", f'the exercise "{label}"') for label, name in LABELS.items()] + [
     ("--exercise", "the exercise"), ("Add --bench with", "Fill in"),
     (r"point to it with --start and --end \(seconds\)", "cut the video so that it shows only the set")]
 
 
-def command(video, exercise, height, bench=None, coached=True, weight=None, person="me", numbers=None):
+def command(video, exercise, height, bench=None, coached=True, weight=None, person="me", numbers=None,
+            best_worst=False):
     """The options for scoring one video. `bench` or `weight` None means it is not known."""
     out = [str(video), "--exercise", exercise, "--height", f"{height:g}"]
     if exercise == "press":
         out += ["--bench", "off" if bench is None else f"{bench:g}"]
     if not coached:
         out.append("--no-video")
+    if best_worst:
+        out.append("--best-worst")
     if weight is not None:
         out.append(f"--weight={weight:g}")
     if numbers:
@@ -39,16 +43,19 @@ class Outcome:
     """What one command has said so far."""
 
     def __init__(self):
-        self.report, self.stage, self.video, self.numbers = [], "Starting...", None, None
+        self.report, self.stage = [], "Starting..."
+        self.video = self.clip = self.numbers = None
 
     def hear(self, kind, line):
-        if not line.startswith((SAVED, COUNTED)):
+        if not line.startswith((SAVED, CLIP, COUNTED)):
             for option, words in PLAIN:
                 line = re.sub(option, words, line)
-        if kind == "report" or line.startswith("Note: "):
+        if kind == "report" or line.startswith(("Note: ", NO_CLIP)):
             self.report.append(line)
         elif line.startswith(SAVED):
             self.video = Path(line[len(SAVED):])
+        elif line.startswith(CLIP):
+            self.clip = Path(line[len(CLIP):])
         elif line.startswith(COUNTED):
             self.numbers = json.loads(Path(line[len(COUNTED):]).read_text(encoding="utf-8"))
         elif line.strip():

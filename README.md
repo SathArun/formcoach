@@ -81,6 +81,8 @@ The window follows the light or dark mode of your computer and has three pages, 
   exercise it shows, and press Start. The ✕ takes a video off the list, not off your computer. They are
   scored one after the other. A video that cannot be scored says why, and does not stop the others. Unlike with the
   `workout` command, the camera angle of a video is only checked when its turn comes.
+- **Best and worst rep.** On both pages, tick the box to also get a short clip with your best and worst rep side by side. It is
+  saved next to your video. After scoring one set, the **Best and worst** button plays it.
 - **Suggestions.** On both pages formcoach looks at the video for a few seconds and suggests the exercise. Click the suggestion to
   accept it; nothing is picked for you. It says nothing when it is not sure. It got all 16 videos it was tried on right, 4 of
   which were kept aside while it was built, but they show only two people, and most exercises only once. So do check it.

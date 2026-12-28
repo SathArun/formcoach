@@ -86,7 +86,7 @@ def field(master, row, column, title, variable):
 class ScorePage(Page):
     def __init__(self, win):
         super().__init__(win, "Score a set")
-        self.video = self.made = self.guess = None
+        self.video = self.made = self.clip = self.guess = None
         self.label, self.weight = tk.StringVar(win.root, PICK), tk.StringVar(win.root)
         page = plain(self.body)
         page.grid(row=1, column=0, sticky="nsew")
@@ -117,11 +117,13 @@ class ScorePage(Page):
         self.bench_row = field(inside, 5, 0, "Bench angle, degrees back from upright (if known)", win.bench)
         self.bench_row.grid(columnspan=2, pady=(8, 0))
         self.tick = tick(inside, "Make the coached video (takes longer)", win.coached)
-        self.tick.grid(row=6, columnspan=2, sticky="w", pady=14)
+        self.tick.grid(row=6, columnspan=2, sticky="w", pady=(14, 6))
+        self.clip_tick = tick(inside, "Make a clip of your best and worst rep", win.best_worst)
+        self.clip_tick.grid(row=7, columnspan=2, sticky="w", pady=(0, 14))
         self.go = button(inside, "Start", self.start, main=True, width=300, height=42)
         self.halt = button(inside, "Stop", win.stop, width=300, height=42)
         for part in (self.go, self.halt):
-            part.grid(row=7, columnspan=2)
+            part.grid(row=8, columnspan=2)
 
         self.empty = card(page)
         self.empty.grid(row=0, column=1, sticky="nsew")
@@ -149,10 +151,11 @@ class ScorePage(Page):
         self.chips = []
         files = self.buttons = plain(self.top)
         files.grid(row=3, column=0, columnspan=2, sticky="w", padx=20)
-        self.play = button(files, "Open video", lambda: self.open_file(self.made), main=True)
-        self.folder = button(files, "Open folder", lambda: self.open_file(self.made.parent))
-        for n, part in enumerate((self.play, self.folder)):
-            part.grid(row=0, column=n, padx=(0, 10), pady=(0, 16))
+        self.play = button(files, "Open video", lambda: self.open_file(self.made), main=True, width=92)
+        self.folder = button(files, "Open folder", lambda: self.open_file((self.made or self.clip).parent), width=92)
+        self.watch = button(files, "Best and worst", lambda: self.open_file(self.clip), width=114)
+        for n, part in enumerate((self.play, self.watch, self.folder)):
+            part.grid(row=0, column=n, padx=(0, 6), pady=(0, 16))
         self.report = ctk.CTkTextbox(self.result, fg_color=CARD, text_color=INK, corner_radius=14, wrap="word",
                                      font=ctk.CTkFont("Consolas" if window.os.name == "nt"
                                                       else "Courier", 13), state="disabled")
@@ -212,8 +215,8 @@ class ScorePage(Page):
             win.say(str(e))
             return
         self.clear()
-        win.run(command(video, exercise, height, bench, win.coached.get(), weight, win.person, win.numbers),
-                self.news, self.end)
+        win.run(command(video, exercise, height, bench, win.coached.get(), weight, win.person, win.numbers,
+                        win.best_worst.get()), self.news, self.end)
 
     def news(self, outcome):
         if outcome.numbers and not self.chips:
@@ -230,7 +233,7 @@ class ScorePage(Page):
         elif code:
             self.win.say(outcome.problem)
         else:
-            self.made = outcome.video
+            self.made, self.clip = outcome.video, outcome.clip
             self.win.say(outcome.stage)
         self.files()
 
@@ -250,7 +253,7 @@ class ScorePage(Page):
         self.result.grid()
 
     def clear(self):
-        self.made, self.said, self.chips = None, "", []
+        self.made, self.clip, self.said, self.chips = None, None, "", []
         for part in self.reps.winfo_children():
             part.destroy()
         self.write("")
@@ -259,9 +262,9 @@ class ScorePage(Page):
         self.files()
 
     def files(self):
-        for part in (self.play, self.folder):
-            show(part, bool(self.made))
-        show(self.buttons, bool(self.made))  # an empty frame would keep its height
+        for part, there in ((self.play, self.made), (self.watch, self.clip), (self.folder, self.made or self.clip)):
+            show(part, bool(there))
+        show(self.buttons, bool(self.made or self.clip))  # an empty frame would keep its height
 
     def write(self, what):
         self.report.configure(state="normal")
@@ -270,7 +273,7 @@ class ScorePage(Page):
         self.report.configure(state="disabled")
 
     def busy(self, yes):
-        for part in (self.drop, self.hint, self.exercise, self.tick):
+        for part in (self.drop, self.hint, self.exercise, self.tick, self.clip_tick):
             enable(part, not yes)
         show(self.go, not yes)
         show(self.halt, yes)
@@ -364,8 +367,12 @@ class WorkoutPage(Page):
         field(self.bar, 0, 0, "Height in cm", win.height).grid(padx=(18, 14), pady=(10, 14))
         self.bench = field(self.bar, 0, 1, "Bench angle in degrees", win.bench)
         self.bench.grid(pady=(10, 14))
-        self.tick = tick(self.bar, "Make coached videos", win.coached)
-        self.tick.grid(row=0, column=2, sticky="s", padx=8, pady=(10, 20))
+        ticks = plain(self.bar)
+        ticks.grid(row=0, column=2, sticky="s", padx=8, pady=(10, 14))
+        self.tick = tick(ticks, "Make coached videos", win.coached)
+        self.tick.grid(row=0, sticky="w", pady=(0, 6))
+        self.clip_tick = tick(ticks, "Make best and worst rep clips", win.best_worst)
+        self.clip_tick.grid(row=1, sticky="w")
         self.go = button(self.bar, "Start", self.start, main=True, width=150, height=42)
         self.halt = button(self.bar, "Stop", win.stop, width=150, height=42)
         for part in (self.go, self.halt):
@@ -449,7 +456,7 @@ class WorkoutPage(Page):
                 win.say(f"{row.video.name}: {e}")
                 return
             jobs.append((row, command(video, exercise, height, bench, win.coached.get(), weight, win.person,
-                                      win.numbers)))
+                                      win.numbers, win.best_worst.get())))
         for row, _ in jobs:
             row.say("Waiting")
         self.queue, self.total, self.last = jobs, len(jobs), [row for row, _ in jobs]
@@ -505,7 +512,7 @@ class WorkoutPage(Page):
 
     def busy(self, yes):
         yes = yes or self.queue is not None  # also between two sets
-        for part in (self.folder, self.tick):
+        for part in (self.folder, self.tick, self.clip_tick):
             enable(part, not yes)
         for row in self.rows:
             row.enable(not yes)
