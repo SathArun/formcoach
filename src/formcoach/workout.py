@@ -5,6 +5,7 @@ from collections import defaultdict
 
 from . import FormCoachError, history
 from .exercises import EXERCISES
+from .fade import drop
 from .report import fixes
 
 VIDEOS = {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm"}
@@ -79,11 +80,12 @@ def summary(results, problems):
     lines = ["", "WORKOUT SUMMARY", ""]
     if results:
         wide = max(len(name) for name, _ in results) + 2
-        lines.append(f"{'Video':<{wide}}{'Exercise':<12}{'Reps':<6}{'Score':<7}Fix first")
+        lines.append(f"{'Video':<{wide}}{'Exercise':<12}{'Reps':<6}{'Score':<7}{'Form drops':<13}Fix first")
     lost, seen = defaultdict(float), defaultdict(int)
     for name, result in results:
-        todo = fixes(result, most=len(result.limits))
+        todo, fall = fixes(result, most=len(result.limits)), drop(result)
         lines.append(f"{name:<{wide}}{result.exercise:<12}{len(result.reps):<6}{result.average:<7.0f}"
+                     f"{f'from rep {fall.rep}' if fall else '-':<13}"
                      f"{todo[0].advice if todo else 'Nothing'}")
         for fix in todo:
             lost[fix.name] += fix.lost / len(result.reps)  # per rep, so a long set does not count more

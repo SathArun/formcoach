@@ -66,7 +66,7 @@ formcoach workout my_videos
 
 You are asked which exercise each video in the folder shows. If the file name gives a hint, press Enter to accept it. Type
 `s` to skip a video. Videos you have already scored are skipped if you press Enter, so you can add new ones to the same
-folder. After the questions it runs on its own, and ends with one table for the workout and the check that cost you the
+folder. After the questions it runs on its own, and ends with one table for the workout, including where your form dropped in each set, and the check that cost you the
 most across your sets. A video that cannot be scored does not stop the others.
 
 `--height`, `--bench`, `--person`, `--out`, `--no-video`, `--limits`, `--no-history` and `--workers` work here too. A
@@ -112,6 +112,9 @@ lowering = { good = 2.0, bad = 1.2 }
 - **Squeeze** is the time the weight stays within 1 cm of its highest point.
 - **Lift and lowering** count only while the weight is clearly moving up or down, so they read a little shorter than a
   stopwatch.
+- **"From rep 8 your form drops"** appears when the scores fall by 4 points or more on average and stay lower, and the
+  drop is too clear to be ordinary ups and downs. It needs at least 8 full reps. If nothing is said, there was no clear
+  drop; a small one can go unnoticed, and about 1 steady set in 20 gets the message by chance.
 - A rep marked `*` is only partly in the set. The missing part is not scored, which makes its score generous.
 
 ## Known limits

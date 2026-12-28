@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from .exercises import EXERCISES
+from .fade import drop
 from .scoring import GRADES, points
 
 
@@ -50,6 +51,11 @@ def as_text(result):
         lines += [f"Then: {f.advice} {count(f)}" for f in todo[1:]]
     else:
         lines.append("Every check was good. Nothing to fix in this set.")
+    fall = drop(result)
+    if fall:
+        limit = result.limits[fall.key]
+        lines.append(f"From rep {fall.rep} your form drops: {fall.points:.0f} points lower on average than before. "
+                     f"Mostly {limit.name}: {limit.show(fall.before)} before, {limit.show(fall.after)} after.")
     lines += ["", f"Scale: {result.cm_per_px:.3f} cm per pixel, from {result.scale_source}. "
                   "Centimeters and m/s are approximate; angles and times do not depend on it much."]
     lines += [f"Note: {w}" for w in result.warnings]
@@ -58,6 +64,7 @@ def as_text(result):
 
 
 def as_dict(result):
+    fall = drop(result)
     fps = result.body.fps
     reps = []
     for r in result.reps:
@@ -71,5 +78,7 @@ def as_dict(result):
                      "end_s": round(r.end / fps, 2), "seconds": r.phases, "checks": checks})
     return {"exercise": result.exercise, "average": round(result.average, 1), "reps": reps,
             "fixes": [f.advice for f in fixes(result)], "warnings": result.warnings,
+            "drop": fall and {"from_rep": fall.rep, "points": round(fall.points, 1), "check": fall.key,
+                              "before": round(fall.before, 2), "after": round(fall.after, 2)},
             "cm_per_px": round(float(result.cm_per_px), 4), "scale_source": result.scale_source,
             "near_side": result.body.near}
