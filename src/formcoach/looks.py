@@ -1,5 +1,7 @@
 """Colors and building blocks of the window. Every color is a pair: (light mode, dark mode)."""
 
+import os
+
 import customtkinter as ctk
 
 BACK, SIDE = ("#F3F5F8", "#121419"), ("#E6EAF0", "#0C0E12")
@@ -17,6 +19,11 @@ def tone(score):
 
 def font(size=14, bold=False):
     return ctk.CTkFont(size=size, weight="bold" if bold else "normal")
+
+
+def fixed(size=13):
+    """Every letter equally wide, so that tables line up."""
+    return ctk.CTkFont("Consolas" if os.name == "nt" else "Courier", size)
 
 
 def card(master, color=CARD, **kw):

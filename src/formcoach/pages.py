@@ -21,6 +21,7 @@ from .looks import (
     card,
     enable,
     entry,
+    fixed,
     font,
     menu,
     plain,
@@ -30,7 +31,7 @@ from .looks import (
     tone,
 )
 from .video import free_name
-from .window import LABELS, read_form
+from .window import LABELS, read_form, read_span
 from .workout import VIDEOS, suggest
 
 PICK = "Pick the exercise"
@@ -74,12 +75,12 @@ class Page:
             self.win.say(f"I could not open {path}: {e}")
 
 
-def field(master, row, column, title, variable):
+def field(master, row, column, title, variable, width=100):
     """An input with its name above it."""
     box = plain(master)
     box.grid(row=row, column=column, sticky="w", padx=(0, 14))
     text(box, title, 12, color=SOFT).grid(row=0, sticky="w")
-    entry(box, variable).grid(row=1, sticky="w")
+    entry(box, variable, width).grid(row=1, sticky="w")
     return box
 
 
@@ -88,6 +89,7 @@ class ScorePage(Page):
         super().__init__(win, "Score a set")
         self.video = self.made = self.clip = self.guess = None
         self.label, self.weight = tk.StringVar(win.root, PICK), tk.StringVar(win.root)
+        self.first, self.last = tk.StringVar(win.root), tk.StringVar(win.root)
         page = plain(self.body)
         page.grid(row=1, column=0, sticky="nsew")
         page.columnconfigure(1, weight=1)
@@ -98,7 +100,7 @@ class ScorePage(Page):
         inside = plain(form)
         inside.pack(padx=18, pady=18)
         self.invitation = ("Drop a video here\nor click to choose one" if win.root.takes_drops else "Choose a video")
-        self.drop = button(inside, self.invitation, self.choose, width=300, height=104, border_width=2,
+        self.drop = button(inside, self.invitation, self.choose, width=300, height=84, border_width=2,
                            border_color=LINE)
         self.drop.grid(row=0, columnspan=2)
         self.hint = button(inside, "", self.accept, width=300, height=30, text_color=ACCENT, fg_color="transparent")
@@ -110,10 +112,12 @@ class ScorePage(Page):
         self.exercise.grid(row=3, columnspan=2)
         numbers = plain(inside)
         numbers.grid(row=4, columnspan=2, sticky="w", pady=(10, 0))
-        self.inputs = [field(numbers, 0, 0, "Height in cm", win.height),
-                       field(numbers, 0, 1, "Weight in kg", self.weight)]
-        text(numbers, "Weight is optional. For dumbbells, type the weight of one.", 12, color=SOFT,
-             wraplength=290).grid(row=1, columnspan=2, sticky="w", pady=(4, 0))
+        for n, (title, value) in enumerate((("Height, cm", win.height), ("Weight, kg", self.weight),
+                                            ("Start", self.first), ("End", self.last))):
+            field(numbers, 0, n, title, value, width=64).grid(padx=(0, 14 if n < 3 else 0))
+        text(numbers, "Only height is needed. For dumbbells, type the weight of one. Start and end, like 0:05, are for "
+             "a video that shows more than the set.", 12, color=SOFT,
+             wraplength=290).grid(row=1, columnspan=4, sticky="w", pady=(4, 0))
         self.bench_row = field(inside, 5, 0, "Bench angle, degrees back from upright (if known)", win.bench)
         self.bench_row.grid(columnspan=2, pady=(8, 0))
         self.tick = tick(inside, "Make the coached video (takes longer)", win.coached)
@@ -157,8 +161,7 @@ class ScorePage(Page):
         for n, part in enumerate((self.play, self.watch, self.folder)):
             part.grid(row=0, column=n, padx=(0, 6), pady=(0, 16))
         self.report = ctk.CTkTextbox(self.result, fg_color=CARD, text_color=INK, corner_radius=14, wrap="word",
-                                     font=ctk.CTkFont("Consolas" if window.os.name == "nt"
-                                                      else "Courier", 13), state="disabled")
+                                     font=fixed(13), state="disabled")
         self.report.grid(row=1, column=0, sticky="nsew")
         self.clear()
         show(self.hint, False)
@@ -174,7 +177,8 @@ class ScorePage(Page):
     def pick(self, path):
         self.video = Path(path)
         self.drop.configure(text=self.video.name)
-        self.weight.set("")
+        for value in (self.weight, self.first, self.last):
+            value.set("")
         self.choose_exercise(PICK)  # a new video may show another exercise, so it is always asked
         self.clear()
         self.win.say("")
@@ -211,12 +215,13 @@ class ScorePage(Page):
         try:
             video, exercise, height, bench = read_form(self.video, self.label.get(), win.height.get(), win.bench.get())
             weight = history.kilos(self.weight.get())
+            start, end = read_span(self.first.get(), self.last.get())
         except FormCoachError as e:
             win.say(str(e))
             return
         self.clear()
         win.run(command(video, exercise, height, bench, win.coached.get(), weight, win.person, win.numbers,
-                        win.best_worst.get()), self.news, self.end)
+                        win.best_worst.get(), start, end), self.news, self.end)
 
     def news(self, outcome):
         if outcome.numbers and not self.chips:
@@ -295,12 +300,20 @@ class Row:
         below = plain(box)
         below.grid(row=1, column=0, columnspan=5, sticky="w", padx=16, pady=(0, 8))
         self.said = text(below, f"Already scored as {TITLES[done].lower()}. Pick an exercise to score it again."
-                         if done else "", 12, color=SOFT, wraplength=700)
-        self.said.grid(row=0, column=0)
+                         if done else "", 12, color=SOFT, wraplength=530)
+        self.said.grid(row=0, column=0, sticky="w")
+        below.columnconfigure(3, weight=1)  # so an open report does not push the line above it around
         self.done, self.guess = done, None
         self.hint = button(below, "", lambda: self.choose(self.guess),
                            width=40, height=24, text_color=ACCENT, fg_color="transparent")
         self.hint.grid(row=0, column=1, padx=4)
+        self.more = button(below, "Show details", self.unfold, width=40, height=24, text_color=ACCENT,
+                           fg_color="transparent")
+        self.more.grid(row=0, column=2, padx=4)
+        self.details = text(below, "", 12, wraplength=640)
+        self.details.configure(font=fixed(12))
+        self.details.grid(row=1, column=0, columnspan=4, sticky="w", pady=(6, 4))
+        self.report("")
         self.label, self.weight = tk.StringVar(box, PICK), tk.StringVar(box)
         self.menu = menu(box, [*LABELS, "Leave out"], self.choose, width=325)
         self.menu.configure(variable=self.label)
@@ -331,6 +344,18 @@ class Row:
                      named.strip() if self.video not in win.seen else
                      "The video looks like this:" if seen else f"I am not sure which exercise this is.{named}")
 
+    def report(self, what):
+        """Keep the full report of this set, folded away."""
+        self.details.configure(text=what)
+        show(self.more, bool(what))
+        self.unfold(False)
+
+    def unfold(self, yes=None):
+        """Show or hide the report. None: the other way round."""
+        yes = not self.details.winfo_manager() if yes is None else yes
+        show(self.details, yes)
+        self.more.configure(text="Hide details" if yes else "Show details")
+
     def view(self):
         """Play the video, to see which exercise it is."""
         self.page.open_file(self.video)
@@ -341,6 +366,7 @@ class Row:
     def choose(self, label):
         self.label.set(label if label in LABELS else PICK)
         self.outcome = None
+        self.report("")
         self.say("")
         self.looked()
         self.page.count()
@@ -471,8 +497,10 @@ class WorkoutPage(Page):
 
     def news(self, outcome):
         if outcome.numbers:
-            numbers, fixes = outcome.numbers, outcome.numbers["fixes"]
+            numbers, fixes, fall = outcome.numbers, outcome.numbers["fixes"], outcome.numbers.get("drop")
+            dropped = f"Form drops from rep {fall['from_rep']}. " if fall else ""
             self.row.say(f"{numbers['average']:.0f} points, {len(numbers['reps'])} reps. "
+                         f"{dropped}"
                          f"{fixes[0] if fixes else 'Nothing to fix.'}", tone(numbers["average"]))
 
     def end(self, outcome, code, stopped):
@@ -487,6 +515,7 @@ class WorkoutPage(Page):
             self.row.say(f"Not scored. {outcome.problem}", BAD)
         else:
             self.row.outcome = outcome
+            self.row.report("\n".join(outcome.report))
         if self.queue:
             self.next()
             return
@@ -568,8 +597,7 @@ class ProgressPage(Page):
             light, dark = (chart.picture(person, self.which, dark=dark) for dark in (False, True))
             self.shown = ctk.CTkImage(light, dark, size=(light.width * 0.7, light.height * 0.7))
             self.picture.configure(image=self.shown)
-        family = ("Consolas" if window.os.name == "nt" else "Courier") if sets else None
-        self.words.configure(text=words, font=ctk.CTkFont(family, 13))
+        self.words.configure(text=words, font=fixed(13) if sets else font(13))
         enable(self.keep, bool(sets))
 
     def save(self):

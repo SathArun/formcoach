@@ -13,7 +13,7 @@ import pytest
 from formcoach import FormCoachError, chart, cli, history, settings, window
 from formcoach.exercises import EXERCISES
 from formcoach.job import CLIP, NO_CLIP, SAVED, Job, Outcome, command
-from formcoach.window import LABELS, read_form
+from formcoach.window import LABELS, read_form, read_span
 
 PRESS = next(label for label, name in LABELS.items() if name == "press")
 CURL = next(label for label, name in LABELS.items() if name == "curl")
@@ -62,6 +62,26 @@ def test_the_best_and_worst_clip_is_only_asked_for_when_wanted():
     asked = [cli.parser().parse_args(command("a.mp4", "curl", 165, **clip)).best_worst
              for clip in ({}, {"best_worst": False}, {"best_worst": True})]
     assert asked == [False, False, True]
+
+
+def test_only_part_of_a_video_can_be_asked_for():
+    args = cli.parser().parse_args(command("a.mp4", "curl", 165, start=5.0, end=65.5))
+    assert (args.start, args.end) == (5, 65.5)
+    args = cli.parser().parse_args(command("a.mp4", "curl", 165, start=0.0))
+    assert (args.start, args.end) == (0, None)
+
+
+@pytest.mark.parametrize("typed, seconds", [
+    (("", " "), (None, None)), (("5", ""), (5, None)), (("", "12,5"), (None, 12.5)), (("0:05", "1:05.5"), (5, 65.5))])
+def test_start_and_end_are_seconds_or_minutes_and_seconds(typed, seconds):
+    assert read_span(*typed) == seconds
+
+
+@pytest.mark.parametrize("typed", [("soon", ""), ("", "1:75"), ("-3", ""), ("1:-5", ""), ("20", "10"), ("5", "5"),
+                                   ("", "0"), ("nan", ""), ("1:2:3", ""), ("inf", "")])
+def test_a_wrong_start_or_end_is_explained(typed):
+    with pytest.raises(FormCoachError, match="start|end"):
+        read_span(*typed)
 
 
 @pytest.mark.parametrize("form, why", [
@@ -152,6 +172,46 @@ def test_advice_about_options_is_put_in_the_words_of_the_window():
     assert 'Use the exercise "Curl, filmed from the front" for it' in out.problem
     out.hear("status", "Error: If a set is there, point to it with --start and --end (seconds).")
     assert "--" not in out.problem
+
+
+def plain_words(line):
+    out = Outcome()
+    out.hear("report", line)
+    return out.report[0]
+
+
+def test_the_set_before_points_to_the_progress_page(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(history, "previous", lambda *a: {"when": "2026-12-20", "score": 78})
+    monkeypatch.setattr(history, "save", lambda *a: None)
+    monkeypatch.setattr(history, "recorded", lambda video: None)
+    cli.remember(cli.parser().parse_args(["a.mp4", "--exercise", "curl"]), types.SimpleNamespace(average=81))
+    said = plain_words(capsys.readouterr().out.strip())
+    assert "2026-12-20" in said and "Progress page" in said and "formcoach progress" not in said
+
+
+def test_no_message_mentions_an_option_the_window_does_not_have():
+    """Every message in the code that names an option, as the window would show it."""
+    import ast
+    import inspect
+
+    from formcoach import analysis, precheck, scale, setfinder
+
+    seen = 0
+    for module in (analysis, precheck, scale, setfinder):
+        for node in ast.walk(ast.parse(inspect.getsource(module))):
+            if isinstance(node, (ast.JoinedStr, ast.Constant)):
+                parts = node.values if isinstance(node, ast.JoinedStr) else [node]
+                line = "".join(p.value if isinstance(p, ast.Constant) and isinstance(p.value, str) else "curl"
+                               for p in parts)
+                if "--" in line:
+                    seen += 1
+                    assert "--" not in plain_words(line)
+    assert seen >= 5
+
+
+def test_a_time_outside_the_video_is_explained_without_options():
+    said = plain_words("Error: --start and --end must be inside the video (0 to 9.0 s).")
+    assert said == "Error: Start and end must be inside the video (0 to 9.0 s)."
 
 
 # The window itself
@@ -311,6 +371,30 @@ def test_stop_and_errors_are_shown(win):
     assert win.status.cget("text") == "This looks like a side view."
 
 
+def test_start_and_end_are_sent_and_forgotten_with_the_next_video(win):
+    page = win.score
+    page.pick("set.mp4")
+    page.choose_exercise(CURL)
+    page.first.set("0:05")
+    page.last.set("20")
+    page.start()
+    args = cli.parser().parse_args(win.job.options)
+    assert (args.start, args.end) == (5, 20)
+    win.stop()
+    win.listen()
+    page.pick("next.mp4")
+    assert page.first.get() == page.last.get() == ""
+
+
+def test_a_wrong_start_stops_before_scoring(win):
+    page = win.score
+    page.pick("set.mp4")
+    page.choose_exercise(CURL)
+    page.first.set("soon")
+    page.start()
+    assert win.job is None and "start" in win.status.cget("text")
+
+
 def test_a_wrong_weight_is_explained(win):
     assert begin(win, weight="lots") is None and "kilograms" in win.status.cget("text")
 
@@ -397,6 +481,43 @@ def test_a_workout_can_make_best_and_worst_clips(win, tmp_path):
     win.job.scores(tmp_path)
     win.listen()
     assert "--best-worst" in win.job.options
+
+
+def score_first(win, tmp_path, **changes):
+    page = fill(win, tmp_path, "a.mp4", "b.mp4")
+    for row in page.rows:
+        row.choose(CURL)
+    page.start()
+    win.job.events.put(("report", "BICEP CURL: 3 reps"))
+    win.job.events.put(("status", "Note: careful"))
+    win.job.scores(tmp_path, **changes)
+    win.listen()
+    return page.rows
+
+
+def test_the_full_report_of_a_workout_set_opens_and_closes(win, tmp_path):
+    first, second = score_first(win, tmp_path)
+    assert shown(first.more) and not shown(first.details) and not shown(second.more)
+    first.more.invoke()  # also while the next set is being scored
+    assert shown(first.details) and "BICEP CURL: 3 reps" in first.details.cget("text")
+    assert "Note: careful" in first.details.cget("text")
+    first.more.invoke()
+    assert not shown(first.details)
+
+
+def test_a_new_choice_of_exercise_takes_the_old_report_away(win, tmp_path):
+    first, _ = score_first(win, tmp_path)
+    first.more.invoke()
+    win.stop()
+    win.listen()
+    first.choose(PRESS)
+    assert not shown(first.more) and not shown(first.details)
+
+
+@pytest.mark.parametrize("drop, said", [(None, False), ({"from_rep": 8}, True)])
+def test_a_workout_says_where_the_form_dropped(win, tmp_path, drop, said):
+    first, _ = score_first(win, tmp_path, drop=drop)
+    assert ("Form drops from rep 8." in first.said.cget("text")) == said
 
 
 def test_all_mistakes_are_found_before_the_first_set(win, tmp_path):

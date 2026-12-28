@@ -77,9 +77,10 @@ The window follows the light or dark mode of your computer and has three pages, 
 
 - **Score a set.** Drop in a video or click to choose one, pick the exercise, check your height, add the weight if you like and
   press Start. The scores show as soon as they are known, while the coached video is still being drawn.
+  If the video shows more than the set, fill in a start and end, like `0:05` or `12.5`.
 - **Whole workout.** Choose or drop a folder, or drop several videos. Click a name to play the video, say which
   exercise it shows, and press Start. The ✕ takes a video off the list, not off your computer. They are
-  scored one after the other. A video that cannot be scored says why, and does not stop the others. Unlike with the
+  scored one after the other. **Show details** opens the full report of a scored set. A video that cannot be scored says why, and does not stop the others. Unlike with the
   `workout` command, the camera angle of a video is only checked when its turn comes.
 - **Best and worst rep.** On both pages, tick the box to also get a short clip with your best and worst rep side by side. It is
   saved next to your video. After scoring one set, the **Best and worst** button plays it.

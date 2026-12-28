@@ -17,14 +17,20 @@ WINDOWS = os.name == "nt"
 SAVED, COUNTED = "Video saved: ", "Numbers saved: "  # how the command announces its files
 CLIP, NO_CLIP = "Best and worst rep saved: ", "No best and worst clip: "
 # Advice about options, in the words of the window.
-PLAIN = [(rf"--exercise {name}(?![\w-])", f'the exercise "{label}"') for label, name in LABELS.items()] + [
+PLAIN = [(r"Details: formcoach progress --exercise \S+", "The Progress page shows more."),
+         (r"Pass the scale with --cm-per-px\.", "Film your whole body, head to feet, for the whole set.")] + [
+    (rf"--exercise {name}(?![\w-])", f'the exercise "{label}"') for label, name in LABELS.items()] + [
     ("--exercise", "the exercise"), ("Add --bench with", "Fill in"),
-    (r"point to it with --start and --end \(seconds\)", "cut the video so that it shows only the set")]
+    (r"point to it with --start and --end \(seconds\)", 'fill in "Start" and "End" on the page Score a set'),
+    ("--start and --end must", "Start and end must")]
 
 
 def command(video, exercise, height, bench=None, coached=True, weight=None, person="me", numbers=None,
-            best_worst=False):
-    """The options for scoring one video. `bench` or `weight` None means it is not known."""
+            best_worst=False, start=None, end=None):
+    """The options for scoring one video. `bench` or `weight` None means it is not known.
+
+    `start` and `end` in seconds, None for the whole video.
+    """
     out = [str(video), "--exercise", exercise, "--height", f"{height:g}"]
     if exercise == "press":
         out += ["--bench", "off" if bench is None else f"{bench:g}"]
@@ -34,6 +40,9 @@ def command(video, exercise, height, bench=None, coached=True, weight=None, pers
         out.append("--best-worst")
     if weight is not None:
         out.append(f"--weight={weight:g}")
+    for option, seconds in (("--start", start), ("--end", end)):
+        if seconds is not None:
+            out.append(f"{option}={seconds}")
     if numbers:
         out.append(f"--json={numbers}")
     return [*out, f"--person={person}"]  # with "=", so a name may start with a dash

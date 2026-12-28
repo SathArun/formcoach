@@ -1,6 +1,7 @@
 """Opening the window, and checking what is typed in it. How it looks is in app, pages and looks."""
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -35,6 +36,25 @@ def read_form(video, label, height, bench):
             raise FormCoachError("The bench angle must be between 0 (upright) and 60 degrees. Leave it empty if you do "
                                  "not know it.")
     return Path(video), exercise, height, angle
+
+
+def _moment(text, what):
+    """Seconds from "12.5" or "1:05". None if nothing was typed."""
+    text = text.strip().replace(",", ".")
+    if not text:
+        return None
+    found = re.fullmatch(r"(?:(\d+):(?=[0-5]?\d(?:\.|$)))?(\d+(?:\.\d*)?)", text)
+    if not found:
+        raise FormCoachError(f"Please type the {what} in seconds, like 12.5, or as minutes and seconds, like 1:05.")
+    return int(found[1] or 0) * 60 + float(found[2])
+
+
+def read_span(start, end):
+    """Which part of the video to look at, in seconds. None means from the beginning or to the end."""
+    first, last = _moment(start, "start"), _moment(end, "end")
+    if last is not None and last <= (first or 0):
+        raise FormCoachError("The end must be later than the start.")
+    return first, last
 
 
 def show_file(path):
