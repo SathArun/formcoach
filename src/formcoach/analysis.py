@@ -67,7 +67,8 @@ def analyze(landmarks, fps, width, height, exercise, height_cm, cm_per_px=None, 
     turns, a, b = find_turns(body, exercise, window)
     check_view(body.points[turns[0] : turns[-1] + 1], exercise)
     if cm_per_px is None:
-        scale, source = cm_per_pixel(body, height_cm, a, b, EXERCISES[exercise].both_arms)
+        scale, source = cm_per_pixel(body, height_cm, a, b, EXERCISES[exercise].both_arms,
+                                    hanging=exercise == "pullup")
     else:
         scale, source = cm_per_px, "given by you"
     reps, heights, speed, a, b = split_reps(body, exercise, scale, window)
@@ -94,6 +95,8 @@ def _blind_spots(exercise, bench):
     if exercise == "curl-front":
         return ["From the front I cannot see torso swing, elbows drifting forward or elbow angles. Do not compare "
                 "this score with a side view."]
+    if exercise == "pullup":
+        return ["From the front or back I cannot see swinging forward and back, only from side to side."]
     if exercise == "press-angle":
         return ["From this angle I cannot see your back on the pad or the weight over your shoulders. Do not compare "
                 "this score with a side view."]

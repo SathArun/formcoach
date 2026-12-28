@@ -171,13 +171,16 @@ def split_reps(body, exercise, cm_per_px, window=None):
     lo, hi = lo + first, lo + last
     speed[lo:hi] = savgol_filter(height[lo:hi], odd(7 * fps / 30), 2, deriv=1, delta=1 / fps) / 100
     slow = _stopped(speed, sign * height, turns, a, b)
+    # A quick turnaround may never look still in any one frame, but the direction changes.
+    with np.errstate(invalid="ignore"):
+        turned = np.r_[speed[:-1] * speed[1:] < 0, False]
 
     far = float(np.median(sign * height[turns])) - travel  # usual level at the far end
 
     def rest(frames):
         """First frame where the weight has stopped at the far end of the movement."""
         for k in frames:
-            if slow[k] and -0.15 * travel < sign * height[k] - far < 0.25 * travel:
+            if (slow[k] or turned[k]) and -0.15 * travel < sign * height[k] - far < 0.25 * travel:
                 return k
         return None
 

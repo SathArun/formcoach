@@ -28,6 +28,8 @@ LIMBS = {
             "lowering": "fore"},
     "press": {"lockout": "arm", "depth": "fore", "stack": "upper", "pad": "torso", "lowering": "fore"},
     "press-angle": {"lockout": "arm", "depth": "fore", "forearm": "fore", "torso": "torso", "lowering": "fore"},
+    "press-standing": {"lockout": "arm", "midfoot": "fore", "stack": "upper", "lean": "torso", "lowering": "fore"},
+    "pullup": {"hang": "arm", "top": "arm", "height": "upper", "swing": "torso", "squeeze": "fore", "lowering": "fore"},
     "triceps": {"stretch": "arm", "lockout": "arm", "upper_arm": "upper", "torso": "torso", "squeeze": "fore",
                 "lowering": "fore"},
     "curl-front": {"reach": "fore", "flare": "upper", "level": "fore", "lean": "torso", "shoulder": "torso",
@@ -53,6 +55,10 @@ ORDER = {
               "lift": ["pad", "lockout", "stack"]},
     "press-angle": {"lowering": ["lowering", "torso", "forearm"], "turn": ["depth", "forearm", "lowering"],
                     "lift": ["lockout", "torso", "forearm"]},
+    "press-standing": {"lift": ["lean", "lockout", "stack"], "turn": ["lockout", "stack", "midfoot", "lean"],
+                       "lowering": ["lowering", "lean", "lockout"]},
+    "pullup": {"lift": ["swing", "hang", "top"], "turn": ["top", "height", "squeeze"],
+               "lowering": ["lowering", "swing", "hang"]},
     "triceps": {"lowering": ["lowering", "upper_arm", "stretch"], "turn": ["stretch", "upper_arm", "lowering"],
                 "lift": ["lockout", "upper_arm", "torso", "squeeze", "lowering"]},
     "curl-front": {"lift": ["flare", "level", "lean", "shoulder", "squeeze"], "turn": ["squeeze", "reach", "level"],
@@ -159,7 +165,7 @@ class Overlay:
         if np.isnan(p[SHOULDER]).any() or np.isnan(start[SHOULDER]).any() or np.isnan(e):
             return None
         if self.move.both_arms:
-            return self._good_from_front(start, i)
+            return self._good_pullup(start, p) if ex == "pullup" else self._good_from_front(start, i)
         hip, shoulder, knee, ankle, head = (start[j] for j in (HIP, SHOULDER, KNEE, ANKLE, EAR))
         if ex == "curl":
             knee = ankle + (start[KNEE] - ankle) / np.linalg.norm(start[KNEE] - ankle) * s["shin"]
@@ -195,6 +201,14 @@ class Overlay:
             elbow = shoulder + [out[0] * 0.35, out[1]]  # from the side the elbow points at the camera
             wrist = elbow + up(0) * s["fore"]
             head = shoulder + up(lean - 8) * s["neck"]
+        elif ex == "press-standing":
+            hip = ankle + up(0) * (s["shin"] + s["thigh"])
+            knee, shoulder = ankle + up(0) * s["shin"], hip + up(0) * s["torso"]
+            high = np.clip(2 * self.r.height[i] / self.top - 1, -1, 1)  # -1: upper arm hangs down, 1: points up
+            ahead = 0.5 * np.sqrt(1 - high**2)  # the elbows also point sideways, so they look closer
+            elbow = shoulder - np.array([ahead, high]) * s["upper"]
+            wrist = elbow + up(0) * s["fore"]
+            head = shoulder + up(0) * s["neck"]
         elif ex == "triceps":
             t = np.clip((172 - e) / (172 - 75), 0, 1)
             elbow = shoulder + up(0) * s["upper"]
@@ -207,6 +221,25 @@ class Overlay:
             head = shoulder - line / np.linalg.norm(line) * s["neck"]
         return [(shoulder, hip, 0.42), (hip, knee, 0.3), (knee, ankle, 0.2), (shoulder, elbow, 0.2),
                 (elbow, wrist, 0.15), (shoulder, head, 0.2)], head
+
+    def _good_pullup(self, start, now):
+        """The body as it hung at the start of the rep, straight below its hands, at the height it has now."""
+        middle = lambda at, j: (at[j] + at[j + 1]) / 2
+        body = start + [0, middle(now, SHOULDER)[1] - middle(start, SHOULDER)[1]]
+        s, chest = self.size, middle(body, SHOULDER)
+        lines = [(chest, middle(body, HIP), 0.42), (chest, middle(body, EAR), 0.2),
+                 (body[SHOULDER], body[SHOULDER + 1], 0.2)]
+        for k in (0, 1):
+            shoulder, hip, knee, ankle, wrist = (*(body[j + k] for j in (SHOULDER, HIP, KNEE, ANKLE)), start[WRIST + k])
+            line = wrist - shoulder
+            reach = max(1.0, np.linalg.norm(line))
+            fold = np.degrees(np.arccos(np.clip(
+                (s["upper"]**2 + reach**2 - s["fore"]**2) / (2 * s["upper"] * reach), -1, 1)))
+            outward = np.sign(shoulder[0] - chest[0])
+            elbow = shoulder + up(np.degrees(np.arctan2(line[0], -line[1])) + outward * fold) * s["upper"]
+            lines += [(shoulder, hip, 0.2), (hip, knee, 0.24), (knee, ankle, 0.17), (shoulder, elbow, 0.2),
+                      (elbow, wrist, 0.15)]
+        return lines, middle(body, EAR)
 
     def _good_from_front(self, start, i):
         middle = lambda j: (start[j] + start[j + 1]) / 2
@@ -323,8 +356,7 @@ class Overlay:
         self._banner(line, g)
         self._header(x, right, y, i, k, rep, now, done)
         self._chips(x, right, y, i, k, active)
-        title = "Shoulder height" if r.exercise == "pushup" else "Weight height"
-        self._text(chart[0] + 8, chart[1] + 3, title, 19, GRAY, False)
+        self._text(chart[0] + 8, chart[1] + 3, f"{self.move.follows} height", 19, GRAY, False)
         if active and not np.isnan(r.height[i]):
             self._text(right - 8, chart[1] + 3, f"{r.height[i]:.0f} cm", 20, at="ra")
         self._checks(x, right, chart[1] + chart[3] + 14, now, reps[k - 1] if active and k else None, done)
@@ -349,7 +381,8 @@ class Overlay:
         if rep:
             self._text(right, y + 14, f"REP {k + 1}/{len(reps)}", 32, at="ra")
             total = self.live_score(now)
-            turn, rest = ("BOTTOM", "TOP HOLD") if self.lowers_first else ("SQUEEZE", "BOTTOM")
+            hold = self.move.hold.upper()
+            turn, rest = ("BOTTOM", hold) if self.lowers_first else (hold, "BOTTOM")
             name = {"lift": "LIFT", "lowering": "LOWERING", "turn": turn, "rest": rest}[self.phase(rep, i)]
         else:
             total, name = (round(self.r.average), "SET DONE") if done else (None, "GET SET")
@@ -361,8 +394,7 @@ class Overlay:
         speed = self.r.speed[i]
         self._text(right, y + 104, "-- m/s" if not rep or np.isnan(speed) else f"{abs(speed):.2f} m/s",
                    42 if self.tall else 36, at="ra")
-        what = "SHOULDER SPEED" if self.r.exercise == "pushup" else "WEIGHT SPEED"
-        self._text(right, y + (164 if self.tall else 150), what, 20, GRAY, at="ra")
+        self._text(right, y + (164 if self.tall else 150), f"{self.move.follows.upper()} SPEED", 20, GRAY, at="ra")
 
     def _chips(self, x, right, y, i, k, active):
         """Every rep score. Long sets show the rows around the current rep."""

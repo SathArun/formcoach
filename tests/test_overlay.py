@@ -10,7 +10,7 @@ from formcoach.overlay import LIMBS, ORDER, Overlay
 from formcoach.scoring import load_limits
 
 NEW = {"rdl": synth.rdl, "press": synth.press, "triceps": synth.triceps, "curl-front": synth.curl_front,
-       "press-angle": synth.press_angle}
+       "press-angle": synth.press_angle, "press-standing": synth.press_standing, "pullup": synth.pullup}
 
 
 @pytest.mark.parametrize("exercise", EXERCISES)

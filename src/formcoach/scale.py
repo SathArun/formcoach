@@ -11,16 +11,17 @@ LEG = 0.491  # hip to ankle
 ARM = 0.332  # shoulder to wrist
 
 
-def cm_per_pixel(body, height_cm, first, last, both_arms=False):
+def cm_per_pixel(body, height_cm, first, last, both_arms=False, hanging=False):
     """Return (scale, how it was measured). Standing frames are preferred; limb lengths are the fallback.
 
     With `both_arms` (seated, filmed at an angle) the thighs point at the camera and look short, so only the arms count.
+    `hanging` people have straight legs too, but their feet point down or their knees bend away from the camera.
     """
     a, frames = body.angles, slice(first, last)
     with np.errstate(invalid="ignore"):
         standing = (np.abs(a["torso"]) < 12) & (a["knee"] > 165) & (a["hip"] > 165) & (body.seen > 0.6)
     standing = standing[frames]
-    if standing.sum() >= body.fps / 2:
+    if not hanging and standing.sum() >= body.fps / 2:
         p = body.points[frames][standing]
         floor = (p[:, HEEL, 1] + p[:, HEEL + 1, 1]) / 2
         tall = np.nanmedian(floor - p[:, EAR, 1])

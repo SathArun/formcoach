@@ -53,6 +53,21 @@ forearm  = { name = "Forearms vertical", unit = "deg", good = 15, bad = 25, cue 
 torso    = { name = "Torso still", unit = "deg", good = 8, bad = 15, cue = "Keep your torso still, it moves {v}, aim under {good}" }
 lowering = { name = "Lowering", unit = "s", good = 1.0, bad = 0.6, cue = "Lower slower, {v} down, aim for 1.5 s" }
 
+[press-standing]
+lockout  = { name = "Full lockout", unit = "deg", good = 165, bad = 155, cue = "Lock out overhead, elbow {v}, aim for {good}+" }
+midfoot  = { name = "Over midfoot at top", unit = "cm", good = 5, bad = 9, cue = "Finish over midfoot, weight {v} off, aim under {good}" }
+stack    = { name = "Stacked over shoulder", unit = "cm", good = 5, bad = 10, cue = "Stack weight over shoulders, {v} off, aim under {good}" }
+lean     = { name = "No lean back", unit = "deg", good = 8, bad = 15, cue = "Do not lean back, {v}, aim under {good}" }
+lowering = { name = "Lowering", unit = "s", good = 1.0, bad = 0.6, cue = "Lower slower, {v} down, aim for 1.5 s" }
+
+[pullup]
+hang     = { name = "Full hang at bottom", unit = "deg", good = 160, bad = 150, cue = "Hang fully at the bottom, {v}, aim for {good}+" }
+top      = { name = "Elbows bent at top", unit = "deg", good = 65, bad = 80, cue = "Pull higher, elbows {v}, aim for {good} or less" }
+height   = { name = "Same height as rep 1", unit = "cm", good = 3, bad = 6, cue = "Pull as high as rep 1, {v} lower now" }
+swing    = { name = "No swing", unit = "cm", good = 6, bad = 10, cue = "Stop swinging, hips move {v}, aim under {good}" }
+squeeze  = { name = "Pause at top", unit = "s", good = 0.25, bad = 0.1, cue = "Hold the top, {v} now, aim for {good}+" }
+lowering = { name = "Lowering", unit = "s", good = 1.5, bad = 1.0, cue = "Lower slower, {v} down, aim for 2 s" }
+
 [triceps]
 stretch   = { name = "Full stretch at bottom", unit = "deg", good = 90, bad = 105, cue = "Lower deeper, elbow {v}, aim for {good} or less" }
 lockout   = { name = "Full lockout", unit = "deg", good = 165, bad = 155, cue = "Straighten fully, elbow {v}, aim for {good}+" }

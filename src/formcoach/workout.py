@@ -13,6 +13,8 @@ VIDEOS = {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm"}
 MADE_HERE = re.compile(r"_(coached|best_worst)(_v\d+)?$")
 # Only ever a suggestion: the person confirms the exercise of every video.
 HINTS = {"pressangle": "press-angle", "anglepress": "press-angle", "angledpress": "press-angle",
+         "standingpress": "press-standing", "overheadpress": "press-standing", "ohp": "press-standing",
+         "militarypress": "press-standing", "pullup": "pullup", "chinup": "pullup",
          "curlfront": "curl-front", "frontcurl": "curl-front", "curl": "curl", "pushup": "pushup", "pressup": "pushup",
          "tricep": "triceps", "rdl": "rdl", "romanian": "rdl", "press": "press", "row": "row"}
 OTHER = ("bench", "leg", "chest")  # exercises formcoach does not know, with a familiar word in the name

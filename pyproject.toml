@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "formcoach"
 dynamic = ["version"]
-description = "Score eight gym exercises from a phone video, on your own computer."
+description = "Score ten gym exercises from a phone video, on your own computer."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE", "src/formcoach/fonts/LICENSE_DEJAVU.txt"]

@@ -197,3 +197,45 @@ def press_angle(reps=5, lower=1.3, pause=0.2, lift=1.0, rest=0.8, bottom=115, ti
                 marks[j + k, :2] = at
         out.append(marks)
     return np.array(out)
+
+
+def press_standing(reps=5, lift=1.0, pause=0.4, lower=1.4, rest=0.5, lean=0, ahead=0, high=0.995, fps=30, **kw):
+    """Standing press facing left, starting with the bar at the shoulders. `ahead` = cm the bar ends up in front."""
+    out = []
+    for p in profile(reps, lift, pause, lower, rest, fps, **kw):
+        an = np.array([400.0, 1200.0])
+        kn = an + d(0) * SHIN
+        hi = kn + d(0) * THIGH
+        sh = hi + d(lean * p) * TORSO
+        wr = sh + [-60 * (1 - p) - ahead / CM_PER_PX * p, -high * (UPPER + FORE) * p]
+        ear = np.array([sh[0], an[1] + 0.036 * PX - 0.90 * PX])
+        out.append(frame(sh, two_link(sh, wr, -1), wr, hi, kn, an, ear, ear + [-25, 5]))
+    return np.array(out)
+
+
+def reach_at(elbow):
+    """Distance from shoulder to wrist in pixels at this elbow angle."""
+    return np.sqrt(UPPER**2 + FORE**2 - 2 * UPPER * FORE * np.cos(np.radians(elbow)))
+
+
+def pullup(reps=5, lift=0.9, pause=0.4, lower=1.8, rest=0.5, hang=170, top=55, sway=0, behind=False, fps=30, **kw):
+    """Pull-up filmed from the front, or from `behind`. `sway` = cm the hips move sideways."""
+    out = []
+    for p in profile(reps, lift, pause, lower, rest, fps, **kw):
+        marks = np.zeros((33, 4))
+        marks[:, 3] = 0.95
+        reach = reach_at(hang) + (reach_at(top) - reach_at(hang)) * p
+        chest = np.array([360.0, 250 + np.sqrt(reach**2 - 40**2)])
+        hips = chest + [sway / CM_PER_PX * p, TORSO]
+        marks[:11, :2] = chest + [0, -0.11 * PX]
+        for k in (0, 1):
+            side = (1 if k == 0 else -1) * (-1 if behind else 1)  # from behind, left is on the left
+            sh, hi = chest + [side * 80, 0], hips + [side * 45, 0]
+            wr = np.array([360.0 + side * 120, 250.0])
+            for j, at in ((11, sh), (13, two_link(sh, wr, side)), (15, wr), (17, wr), (19, wr), (21, wr), (23, hi),
+                          (25, hi + [0, THIGH]), (27, hi + [0, THIGH + SHIN]),
+                          (29, hi + [0, THIGH + SHIN + 0.036 * PX]),
+                          (31, hi + [side * 12, THIGH + SHIN + 0.05 * PX])):
+                marks[j + k, :2] = at
+        out.append(marks)
+    return np.array(out)

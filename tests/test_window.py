@@ -111,12 +111,11 @@ class FakeJob:
 
 
 @pytest.fixture
-def win(capfd):
+def win():
     tk = pytest.importorskip("tkinter")
     settings.save("me", height=165, bench=15)
     try:
-        with capfd.disabled():  # while pytest captures output, Tk now and then cannot read its own files
-            w = window.Window(start_job=FakeJob)
+        w = window.Window(start_job=FakeJob)
     except tk.TclError as e:
         if not sys.platform.startswith("linux"):
             raise
@@ -207,6 +206,28 @@ def test_the_command_opens_the_window(monkeypatch):
     opened = []
     monkeypatch.setattr(window, "open_window", lambda: opened.append(1))
     assert cli.main(["window"]) == 0 and opened
+
+
+@pytest.mark.parametrize("problem, tries", [("couldn't read file text.tcl", 3), ("no display name", 1)])
+def test_a_hiccup_while_opening_is_tried_again_but_a_missing_screen_is_not(monkeypatch, problem, tries):
+    tk = pytest.importorskip("tkinter")
+    from tkinterdnd2 import TkinterDnD
+
+    calls = []
+
+    def flaky():
+        calls.append(1)
+        if len(calls) < 3:
+            raise tk.TclError(problem)
+        return "window"
+
+    monkeypatch.setattr(TkinterDnD, "Tk", flaky)
+    if tries == 1:
+        with pytest.raises(tk.TclError):
+            window._root()
+    else:
+        assert window._root() == "window"
+    assert len(calls) == tries
 
 
 def test_no_screen_is_explained(monkeypatch, capsys):

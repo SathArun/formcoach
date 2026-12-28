@@ -23,7 +23,8 @@ def check_view(points, exercise):
     torso = np.nanmedian(np.linalg.norm(points[:, SHOULDER] - points[:, HIP], axis=1))
     from_front, move, twin = wide > SIDE_ON * torso, EXERCISES[exercise], TWINS.get(exercise)
     if move.both_arms and not from_front:
-        raise WrongView(f"This looks like a side view. Use --exercise {twin} for it, or film from {move.film}.")
+        raise WrongView("This looks like a side view. " + (f"Use --exercise {twin} for it, or film" if twin else "Film")
+                        + f" from {move.film}.")
     if from_front and not move.both_arms:
         hint = f" For this set filmed from {EXERCISES[twin].film}, use --exercise {twin}." if twin else ""
         raise WrongView("This looks like a front, back or angled view. Film from the side, with the working arm "

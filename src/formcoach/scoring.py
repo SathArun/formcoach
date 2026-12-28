@@ -9,6 +9,7 @@ import numpy as np
 from scipy.signal import savgol_filter
 
 from . import FormCoachError
+from .exercises import both_elbows, over_hands
 from .pose import ANKLE, EAR, ELBOW, HEEL, HIP, SHOULDER, TOE, WRIST, angle, incline
 
 MOST = 8  # points a check can cost
@@ -103,7 +104,8 @@ def score(values, limits):
 def score_reps(body, exercise, reps, cm_per_px, limits, bench=None):
     measure = {"curl": _curl, "row": _row, "rdl": _rdl, "triceps": _triceps, "curl-front": _curl_front,
                "pushup": lambda rec, rep, *a: _pushup(rec, rep, *a, rep is reps[0]),
-               "press-angle": _press_angle, "press": lambda *a: _press(*a, bench)}[exercise]
+               "press-angle": _press_angle, "press": lambda *a: _press(*a, bench),
+               "press-standing": _press_standing, "pullup": lambda *a: _pullup(*a, reps[0])}[exercise]
     for rep in reps:
         measure(_Rec(rep, body, cm_per_px), rep, body, cm_per_px)
         rep.grades = {key: grade(rep.values.get(key), limit) for key, limit in limits.items()}
@@ -242,6 +244,32 @@ def _press_angle(rec, rep, body, cm):
     rec.at("forearm", np.nanmedian(tilt[rep.turn_in : rep.turn_out + 1]), rep.turn_out)
     rec.moved("torso", body.angles["torso_mid"])
     rec.at("lowering", rep.phases["lowering"], rep.turn_in)
+
+
+def _press_standing(rec, rep, body, cm):
+    p, top = body.points, slice(rep.turn_in, rep.turn_out + 1)
+    rec.at("lockout", np.nanmax(body.angles["elbow"][rec.during]), rep.turn_out)
+    foot = np.nanmedian((p[rec.during, HEEL, 0] + p[rec.during, TOE, 0]) / 2)
+    rec.at("midfoot", np.abs(np.nanmedian(body.hand[top, 0]) - foot) * cm, rep.turn_out)
+    rec.at("stack", np.abs(np.nanmedian((p[:, WRIST, 0] - p[:, SHOULDER, 0])[top])) * cm, rep.turn_out)
+    rec.worst("lean", np.maximum(0, body.angles["torso"][rec.during]))
+    rec.at("lowering", rep.phases["lowering"], rep.end)
+
+
+def _pullup(rec, rep, body, cm, first):
+    p, elbows = body.points, both_elbows(body)
+    top = lambda r: np.nanmedian(over_hands(body)[r.turn_in : r.turn_out + 1]) * cm
+    middle = lambda j: (p[rec.during, j, 0] + p[rec.during, j + 1, 0]) / 2
+    rec.straightest("hang", elbows)
+    rec.at("top", np.nanmin(elbows[rec.during]), rep.turn_out)
+    rec.at("height", max(0, top(first) - top(rep)), rep.turn_out)
+    if rep.cut_start:
+        rec.at("swing", None, rep.end)
+    else:
+        aside = middle(HIP) - middle(WRIST)  # relative to the bar, so a moving phone does not matter
+        rec.worst("swing", np.abs(aside - aside[0]) * cm)
+    rec.at("squeeze", rep.phases["squeeze"], rep.turn_out)
+    rec.at("lowering", rep.phases["lowering"], rep.end)
 
 
 def _triceps(rec, rep, body, cm):

@@ -34,7 +34,7 @@ def fixes(result, most=3):
 
 def as_text(result):
     sec = lambda v: "-" if v is None else f"{v:.2f} s"
-    pause = "Top hold" if EXERCISES[result.exercise].lowers_first else "Squeeze"
+    pause = EXERCISES[result.exercise].hold
     lines = [f"{EXERCISES[result.exercise].title}: {len(result.reps)} reps, average {result.average:.0f}/100", "",
              f"{'Rep':<5}{'Score':<8}{'Lift':<10}{pause:<10}{'Lowering':<10}"]
     for i, r in enumerate(result.reps, 1):

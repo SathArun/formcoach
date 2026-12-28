@@ -6,7 +6,7 @@ service is involved.
 
 ![Two Romanian deadlift reps with the skeleton, live score and coaching line drawn on the video](docs/demo.gif)
 
-> **Beta (0.5).** Tuned on one person's videos. The scores have not been compared with a qualified trainer's.
+> **Beta (0.5).** Tuned on one person's videos and tried on a second person's. The scores have not been compared with a qualified trainer's.
 > This is not medical advice: if something hurts, stop and see a professional.
 
 | `--exercise` | What it scores | Film from |
@@ -18,6 +18,8 @@ service is involved.
 | `rdl` | Romanian deadlift | side |
 | `press` | Seated dumbbell shoulder press | side |
 | `press-angle` | The same press, with fewer checks | front, at an angle |
+| `press-standing` | Standing overhead press, barbell or dumbbells | side |
+| `pullup` | Pull-up or chin-up | front or back |
 | `triceps` | Seated overhead triceps extension | side |
 
 ## Install
@@ -120,7 +122,7 @@ height and bench angle are in `settings.json` next to it. Nothing is uploaded. D
 
 ## Filming
 
-- Film from the **side**, with the working arm nearest the camera.
+- Film from the **side**, with the working arm nearest the camera. Pull-ups are filmed from the front or back.
 - Keep your **whole body** in the frame, head to feet, for the whole set.
 - Put the phone on something **still**, around hip height, a few meters away.
 - For curls and RDLs, stand up straight for a second before you start: that sets the scale.
@@ -157,7 +159,8 @@ lowering = { good = 2.0, bad = 1.2 }
 - A front view cannot show swinging or elbows drifting forward, so do not compare `curl-front` scores with `curl`.
 - `press-angle` cannot show your back on the pad or the weight over your shoulders, so do not compare it with `press`. It
   does tell you when one elbow locks out less than the other.
-- For seated press and triceps, a rep that is only partly in the video is left out.
+- From the front or back, pull-ups show swinging from side to side only, not forward and back.
+- For pull-ups, seated press and triceps, a rep that is only partly in the video is left out.
 - Front and clearly angled views are refused for side-view exercises, usually within seconds. Slightly turned views may
   not be.
 

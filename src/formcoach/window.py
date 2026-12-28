@@ -12,6 +12,7 @@ from .exercises import EXERCISES
 from .job import Job, command
 from .workout import VIDEOS, suggest
 
+TRIES = 6  # on Windows, Tk now and then fails to read one of its own files, and the next try works
 SAVED = "Video saved: "  # how the command announces the finished video
 LABELS = {f"{move.title.split(' (')[0].capitalize()}, filmed from {move.film}": name
           for name, move in EXERCISES.items()}
@@ -263,12 +264,18 @@ def _root():
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
         except OSError:
             pass
-    try:
-        from tkinterdnd2 import TkinterDnD
+    for left in range(TRIES - 1, -1, -1):
+        try:
+            try:
+                from tkinterdnd2 import TkinterDnD
 
-        return TkinterDnD.Tk()
-    except (ImportError, RuntimeError):
-        return tk.Tk()
+                return TkinterDnD.Tk()
+            except (ImportError, RuntimeError):
+                return tk.Tk()
+        except tk.TclError as e:
+            if not left or "display" in str(e):  # no screen: trying again will not help
+                raise
+            time.sleep(0.1)
 
 
 def open_window():
