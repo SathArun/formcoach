@@ -1,0 +1,93 @@
+"""Suggest the exercise from a quick look at the video.
+
+Only ever a suggestion: the person confirms it. When two exercises look alike, or it may be one that formcoach does not
+know, there is no suggestion.
+"""
+
+import numpy as np
+
+from . import tracking
+from .exercises import EXERCISES
+from .pose import ANKLE, ELBOW, HIP, KNEE, SHOULDER, WRIST, angle, incline
+from .precheck import ENOUGH, SIDE_ON, WrongView, look
+
+SAMPLES = 48  # with 24, a seated press showed its low position only once
+HALFWAY = 0.38  # shoulders wider than this, but not SIDE_ON yet, may be a side or an angled view
+SOME = 3  # frames that must show a telling position
+
+
+def guess(landmarks, width, height):
+    """The exercise these frames seem to show, or None. `landmarks` comes from tracking.glimpse()."""
+    found = landmarks[~np.isnan(landmarks[:, 0, 0])]
+    if len(found) < 2 * ENOUGH:
+        return None
+    exercise = _guess(found)
+    if exercise:
+        try:
+            look(landmarks, width, height, exercise)
+        except WrongView:  # never suggest what would be refused a moment later
+            return None
+    return exercise
+
+
+def _guess(marks):
+    p, seen = marks[..., :2], marks[..., 3]
+    near = int(seen[:, [ELBOW + 1, WRIST + 1]].mean() > seen[:, [ELBOW, WRIST]].mean())
+    at = lambda joint: p[:, joint + near]
+    middle = lambda joint: (p[:, joint] + p[:, joint + 1]) / 2
+    shoulders, hips = middle(SHOULDER), middle(HIP)
+    torso = np.median(np.linalg.norm(shoulders - hips, axis=1))
+    wide = np.abs(p[:, SHOULDER, 0] - p[:, SHOULDER + 1, 0]) / torso
+    lean = np.abs(incline(hips, shoulders))  # 0 = upright
+    thigh = np.abs(incline(at(KNEE), at(HIP)))  # 0 = standing, 90 = level
+    knee = angle(at(HIP), at(KNEE), at(ANKLE))
+    elbow = angle(at(SHOULDER), at(ELBOW), at(WRIST))
+    arm = angle(at(ELBOW), at(SHOULDER), at(HIP))  # 0 = upper arm hangs down, 180 = straight up
+    hand = (shoulders[:, 1] - at(WRIST)[:, 1]) / torso  # above the shoulders, in torso lengths
+    spread = lambda values: np.subtract(*np.percentile(values, [90, 10])) if len(values) else 0
+    front = lambda frames: np.median(wide[frames]) > SIDE_ON
+
+    lying = (lean > 55) & (thigh > 45) & (knee > 140) & (hand < 0)
+    if lying.mean() > 0.4:
+        return "pushup" if spread(elbow[lying]) > 30 else None
+
+    upright = lean < 40
+    raised = upright & (hand > 0.3)
+    if raised.sum() >= ENOUGH and raised.mean() > 0.2:
+        if front(raised):
+            body, hands = spread(shoulders[raised, 1]) / torso, spread(at(WRIST)[raised, 1]) / torso
+            if max(body, hands) < 0.2:
+                return None
+            return "pullup" if body > 2 * hands else "press-angle" if hands > 2 * body else None
+        if np.median(wide[raised]) > HALFWAY:
+            return None
+        low = upright & (hand > -0.2) & (elbow < 140)  # the lower half of a rep
+        if low.sum() < SOME or spread(elbow[raised | low]) < 30:
+            return None
+        still, drops = np.median(arm[low]) > 143, np.median(arm[low]) < 137
+        if np.median(knee[raised]) > 150 and np.median(thigh[raised]) < 35:
+            return "press-standing" if drops else None
+        return "triceps" if still else "press" if drops else None
+
+    standing = upright & (knee > 140) & (thigh < 35)
+    bent, straight = standing & (elbow < 100), standing & (elbow > 130)
+
+    over = (lean > 40) & (thigh < 45) & (hand < 0.3)
+    if over.sum() >= ENOUGH and not front(over):
+        if (over & (elbow < 115)).sum() >= SOME and over.mean() > 0.5:
+            return "row" if spread(elbow[over]) > 30 else None
+        if bent.sum() >= SOME:  # curls, and picking up the weight for them
+            return None
+        hinges = np.percentile(elbow[over], 20) > 130 and (lean < 20).sum() >= SOME
+        return "rdl" if hinges and np.median(knee[over]) > 120 else None
+
+    if standing.mean() > 0.6 and bent.sum() >= SOME and straight.sum() >= SOME and np.median(arm[bent]) < 60:
+        return "curl-front" if front(bent) else "curl"
+    return None
+
+
+def from_video(path, info):
+    """Look at a video file. Takes several seconds."""
+    exercise = guess(tracking.glimpse(path, 0, info.frames, SAMPLES), info.width, info.height)
+    assert exercise is None or exercise in EXERCISES
+    return exercise
