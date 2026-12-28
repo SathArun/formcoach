@@ -11,11 +11,17 @@ Works with **side-view barbell or dumbbell curls, one-arm rows and push-ups**.
 
 ## Install
 
-You need Python 3.11 or 3.12. MediaPipe 0.10.21, which does the tracking, does not support newer versions.
+formcoach needs **Python 3.11 or 3.12**. MediaPipe 0.10.21, which does the tracking, does not support newer versions.
+
+The easiest way is [uv](https://docs.astral.sh/uv/getting-started/installation/), which fetches the right Python for
+formcoach and leaves your own Python alone. In this folder, run:
 
 ```
-pip install .
+uv tool install --python 3.12 .
 ```
+
+If you already use Python 3.11 or 3.12, `pip install .` works too. The error `requires a different Python` means yours
+is too new: use the uv command.
 
 The first run downloads MediaPipe's heavy pose model (about 30 MB). After that it works offline.
 
