@@ -5,14 +5,14 @@ from dataclasses import dataclass
 import numpy as np
 
 from .exercises import EXERCISES
-from .scoring import GRADES, POINTS
+from .scoring import GRADES, points
 
 
 @dataclass
 class Fix:
     key: str
     name: str
-    lost: int  # points over the whole set
+    lost: float  # points over the whole set
     reps_off: int
     average: float
     advice: str
@@ -22,7 +22,7 @@ def fixes(result, most=3):
     """The checks that cost the most points, worst first."""
     out = []
     for key, limit in result.limits.items():
-        lost = sum(POINTS[r.grades[key]] for r in result.reps)
+        lost = sum(points(r.values[key], limit) for r in result.reps)
         if not lost:
             continue
         # Average only the reps that were off, so the advice never quotes a good number.
@@ -65,7 +65,8 @@ def as_dict(result):
         for key, limit in result.limits.items():
             value = r.values[key]
             checks[key] = {"value": None if value is None else limit.rounded(value), "unit": limit.unit,
-                           "good": limit.good, "bad": limit.bad, "grade": GRADES[r.grades[key]]}
+                           "good": limit.good, "bad": limit.bad, "grade": GRADES[r.grades[key]],
+                           "points_lost": round(points(value, limit), 1)}
         reps.append({"score": r.score, "partial": r.partial, "start_s": round(r.start / fps, 2),
                      "end_s": round(r.end / fps, 2), "seconds": r.phases, "checks": checks})
     return {"exercise": result.exercise, "average": round(result.average, 1), "reps": reps,

@@ -101,3 +101,30 @@ def test_progress_command(clip, capsys):
     assert cli.main(["progress"]) == 0
     assert "2026-12-01" in capsys.readouterr().out
     assert cli.main(["progress", "--exercise", "row"]) == 1
+
+
+def forget_scale():
+    """Make every saved set look like it came from version 0.2, which had hard cutoffs."""
+    import json
+
+    data = json.loads(history.path().read_text(encoding="utf-8"))
+    for entry in data["sets"]:
+        del entry["scoring"]
+    history.path().write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_scores_from_the_old_scale_are_marked_and_not_compared(clip):
+    history.save(curl(swing=18), clip("a.mp4", "a"), day(1), "me")
+    forget_scale()
+    history.save(curl(swing=8), clip("b.mp4", "b"), day(15), "me")
+    assert history.previous("me", "curl", day(15)) is None
+    text = history.report("me")
+    old, new = (next(x for x in text.splitlines() if x.startswith(d)) for d in ("2026-12-01", "2026-12-15"))
+    assert "*" in old and "*" not in new
+    assert "older scoring" in text
+    assert "18°" in text and "better" in text  # measurements still compare
+
+
+def test_no_word_about_older_scoring_when_there_is_none(clip):
+    history.save(curl(), clip("a.mp4", "a"), day(1), "me")
+    assert "older scoring" not in history.report("me")

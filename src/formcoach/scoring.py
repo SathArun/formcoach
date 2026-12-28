@@ -11,7 +11,8 @@ from scipy.signal import savgol_filter
 from . import FormCoachError
 from .pose import ANKLE, EAR, ELBOW, HEEL, HIP, SHOULDER, TOE, WRIST, incline
 
-POINTS = {0: 0, 1: 4, 2: 8, None: 0}
+MOST = 8  # points a check can cost
+SCORING = 2  # raise this when scores stop being comparable with older ones
 GRADES = {0: "good", 1: "slightly off", 2: "bad", None: "not scored"}
 
 
@@ -87,6 +88,18 @@ def grade(value, limit):
     return 2 if (value - limit.bad) * sign < 0 else 1
 
 
+def points(value, limit):
+    """What a check costs: nothing up to the good limit, then evenly more, up to MOST at the bad limit."""
+    if value is None or np.isnan(value):
+        return 0.0
+    return MOST * float(np.clip((limit.good - limit.rounded(value)) / (limit.good - limit.bad), 0, 1))
+
+
+def score(values, limits):
+    """The score out of 100 for these measurements, as a whole number."""
+    return round(100 - sum(points(value, limits[key]) for key, value in values.items()))
+
+
 def score_reps(body, exercise, reps, cm_per_px, limits, bench=None):
     measure = {"curl": _curl, "row": _row, "rdl": _rdl, "triceps": _triceps, "curl-front": _curl_front,
                "pushup": lambda rec, rep, *a: _pushup(rec, rep, *a, rep is reps[0]),
@@ -94,7 +107,7 @@ def score_reps(body, exercise, reps, cm_per_px, limits, bench=None):
     for rep in reps:
         measure(_Rec(rep, body, cm_per_px), rep, body, cm_per_px)
         rep.grades = {key: grade(rep.values.get(key), limit) for key, limit in limits.items()}
-        rep.score = 100 - sum(POINTS[g] for g in rep.grades.values())
+        rep.score = score({key: rep.values.get(key) for key in limits}, limits)
 
 
 class _Rec:

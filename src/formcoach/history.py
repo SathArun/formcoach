@@ -13,7 +13,7 @@ import numpy as np
 
 from . import FormCoachError
 from .exercises import EXERCISES
-from .scoring import grade, load_limits
+from .scoring import SCORING, grade, load_limits
 
 # Differences smaller than this are within what the tracking can tell apart.
 SAME = {"deg": 3, "cm": 1, "s": 0.1}
@@ -74,15 +74,20 @@ def save(result, video, when, person):
             values[key] = round(float(np.mean(known)), 3)
     entry = {"id": _fingerprint(video, person, result.exercise), "when": when.isoformat(timespec="seconds"),
              "person": person, "exercise": result.exercise, "video": Path(video).name, "reps": len(result.reps),
-             "score": round(result.average, 1), "values": values}
+             "score": round(result.average, 1), "scoring": SCORING, "values": values}
     sets = [s for s in load() if s["id"] != entry["id"]] + [entry]
     write_json(path(), {"version": 1, "sets": sets})
 
 
+def _older(entry):
+    """Scored with hard cutoffs, before version 0.3, so the score cannot be compared with newer ones."""
+    return entry.get("scoring", 1) != SCORING
+
+
 def previous(person, exercise, when):
-    """The last set of this exercise before `when`, or None."""
+    """The last set of this exercise before `when` that was scored the same way, or None."""
     older = [s for s in load() if s["person"] == person and s["exercise"] == exercise
-             and s["when"] < when.isoformat(timespec="seconds")]
+             and not _older(s) and s["when"] < when.isoformat(timespec="seconds")]
     return older[-1] if older else None
 
 
@@ -97,7 +102,11 @@ def report(person, exercise=None, limits=None):
         mine = [s for s in sets if s["exercise"] == name]
         lines = [f"{EXERCISES[name].title}: {len(mine)} set{'s' if len(mine) > 1 else ''}", "",
                  f"{'Date':<12}{'Score':<8}{'Reps':<6}Video"]
-        lines += [f"{s['when'][:10]:<12}{s['score']:<8.0f}{s['reps']:<6}{s['video']}" for s in mine]
+        shown = lambda s: f"{s['score']:.0f}{'*' if _older(s) else ''}"
+        lines += [f"{s['when'][:10]:<12}{shown(s):<8}{s['reps']:<6}{s['video']}" for s in mine]
+        if any(map(_older, mine)):
+            lines += ["* From an older scoring method: do not compare this score with the others. Score the video "
+                      "again to update it."]
         lines += ["", *(_changes(mine[0], mine[-1], limits[name]) if len(mine) > 1
                         else ["Score another set to see what changed."])]
         blocks.append("\n".join(lines))

@@ -69,7 +69,8 @@ formcoach progress --exercise curl
 
 You get every set with its date and score, and which checks got better or worse between the first set and the latest.
 Changes too small for the tracking to tell apart are called "about the same". Scoring the same video again replaces its
-old entry.
+old entry. Sets saved by version 0.2 or older used hard steps of 4 points; they are marked `*` and their scores are not
+compared with newer ones.
 
 Only numbers, dates and video names are saved, in `.formcoach/history.json` in your home folder. Your
 height and bench angle are in `settings.json` next to it. Nothing is uploaded. Delete the folder to forget everything.
@@ -84,7 +85,9 @@ height and bench angle are in `settings.json` next to it. Nothing is uploaded. D
 
 ## How scoring works
 
-Each rep starts at 100. A check that is slightly off costs 4 points; a bad one costs 8. The limits are in
+Each rep starts at 100. A check costs nothing up to its "good" limit and 8 points from its "bad" limit on. In between
+it costs evenly more the further off you are, so halfway costs 4. The rep score is rounded to a whole number. Green means
+good, orange is in between, and pink is bad. The limits are in
 [`limits.toml`](src/formcoach/limits.toml). To change some, put only those in your own file:
 
 ```toml

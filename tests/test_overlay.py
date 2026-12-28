@@ -85,3 +85,9 @@ def test_hips_are_not_judged_on_screen_while_settling_into_the_first_pushup():
     assert "hips" in overlay.known(rep, rep.turn)
     assert "hips" in overlay.known(result.reps[1], result.reps[1].start)
     assert overlay.draw(np.zeros((720, 1280, 3), np.uint8), rep.start).any()
+
+
+def test_the_live_score_ends_at_the_score_of_the_rep():
+    result = analyze(synth.curl(3, lower=2.2, drift=18), 30, 720, 1280, "curl", 165)
+    overlay, rep = Overlay(result), result.reps[1]
+    assert overlay.live_score(overlay.known(rep, rep.after)) == rep.score < 100

@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from .exercises import EXERCISES
 from .pose import ANKLE, EAR, ELBOW, HEEL, HIP, INDEX, KNEE, NOSE, SHOULDER, TOE, WRIST
-from .scoring import POINTS, grade
+from .scoring import grade, score
 
 LONG_SIDE = 1280  # frames are resized to this, so text has the same size on every phone
 PANEL = 560
@@ -119,6 +119,9 @@ class Overlay:
                 if not np.isnan(value):
                     out[key] = (value, grade(value, limit))
         return out
+
+    def live_score(self, now):
+        return score({key: value for key, (value, _) in now.items()}, self.r.limits)
 
     def cue(self, k, i):
         if k is None:
@@ -322,13 +325,13 @@ class Overlay:
         self._text(x, y + 14, self.move.title, 32, fit=TITLE_ROOM)
         if rep:
             self._text(right, y + 14, f"REP {k + 1}/{len(reps)}", 32, at="ra")
-            score = 100 - sum(POINTS[g] for _, g in now.values())
+            total = self.live_score(now)
             turn, rest = ("BOTTOM", "TOP HOLD") if self.lowers_first else ("SQUEEZE", "BOTTOM")
             name = {"lift": "LIFT", "lowering": "LOWERING", "turn": turn, "rest": rest}[self.phase(rep, i)]
         else:
-            score, name = (round(self.r.average), "SET DONE") if done else (None, "GET SET")
+            total, name = (round(self.r.average), "SET DONE") if done else (None, "GET SET")
         big = 108 if self.tall else 74
-        shown, color = ("--", COLORS[None]) if score is None else (str(score), color_of(score))
+        shown, color = ("--", COLORS[None]) if total is None else (str(total), color_of(total))
         self._text(x, y + 56, shown, big, color)
         self._text(x + 4, y + (190 if self.tall else 146), "AVERAGE" if done else "LIVE SCORE", 20, GRAY)
         self._text(right, y + 64, name, 30, (120, 200, 255), at="ra")
