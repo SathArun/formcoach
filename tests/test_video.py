@@ -142,3 +142,20 @@ def test_tracking_an_empty_scene_finds_nobody_and_prints_no_noise(tmp_path, capf
     marks = track(clip, workers=1)
     assert marks.shape == (40, 33, 4) and np.isnan(marks[:, 0, 0]).mean() > 0.9
     assert "W0000" not in capfd.readouterr().err
+
+
+def test_command_line_saves_progress_unless_told_not_to(tmp_path, monkeypatch, capsys):
+    from formcoach import history
+
+    marks = small(synth.curl(2))
+    src = make_clip(tmp_path / "set.mp4", len(marks))
+    monkeypatch.setattr("formcoach.tracking.track", lambda *a, **k: marks)
+    base = [str(src), "--exercise", "curl", "--height", "165", "--no-video"]
+    assert cli.main([*base, "--no-history"]) == 0
+    assert history.load() == []
+    assert cli.main([*base, "--date", "2026-12-01"]) == 0
+    assert history.load()[0]["when"].startswith("2026-12-01")
+    capsys.readouterr()
+    make_clip(tmp_path / "set2.mp4", len(marks), shift=3)
+    assert cli.main([str(tmp_path / "set2.mp4"), *base[1:], "--date", "2026-12-05"]) == 0
+    assert "2026-12-01" in capsys.readouterr().out  # compared with the last set

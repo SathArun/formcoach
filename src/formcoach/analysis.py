@@ -5,10 +5,11 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from . import FormCoachError
+from .exercises import EXERCISES
 from .pose import HIP, MAIN, SHOULDER, Body, smooth
 from .scale import cm_per_pixel
 from .scoring import load_limits, score_reps
-from .setfinder import EXERCISES, find_turns, pick_side, split_reps
+from .setfinder import find_turns, pick_side, split_reps
 
 # Shoulder width / torso length. Real side views measured up to 0.28 and a front view 0.62.
 SIDE_ON = 0.45
@@ -27,6 +28,7 @@ class Result:
     scale_source: str
     limits: dict
     warnings: list = field(default_factory=list)
+    bench: float | None = None
 
     @property
     def person_box(self):
@@ -41,10 +43,12 @@ class Result:
         return float(np.mean([r.score for r in self.reps]))
 
 
-def analyze(landmarks, fps, width, height, exercise, height_cm, cm_per_px=None, window=None, limits=None):
+def analyze(landmarks, fps, width, height, exercise, height_cm, cm_per_px=None, window=None, limits=None,
+            bench=None):
     """Score one set. `landmarks` is (frames, 33, 4) in pixels with NaN where nobody was found.
 
     `window` limits the search to (first, last) frames. `limits` comes from scoring.load_limits().
+    `bench` is how far the backrest leans back from upright, in degrees. Only the seated press uses it.
     """
     if exercise not in EXERCISES:
         raise FormCoachError(f"Unknown exercise '{exercise}'. Use one of: {', '.join(EXERCISES)}.")
@@ -52,26 +56,44 @@ def analyze(landmarks, fps, width, height, exercise, height_cm, cm_per_px=None, 
         raise FormCoachError(f"The height must be in centimeters, between 100 and 230 (got {height_cm:g}).")
     if np.isnan(landmarks[:, 0, 0]).all():
         raise FormCoachError("I could not find a person in this video.")
-    limits = (limits or load_limits())[exercise]
+    limits = dict((limits or load_limits())[exercise])
+    if exercise == "press" and bench is None:
+        del limits["pad"]
     body = pick_side(smooth(landmarks, fps), fps, width, height, exercise)
     turns, a, b = find_turns(body, exercise, window)
-    _check_side_view(body, turns)
+    _check_view(body, turns, exercise)
     if cm_per_px is None:
         scale, source = cm_per_pixel(body, height_cm, a, b)
     else:
         scale, source = cm_per_px, "given by you"
     reps, heights, speed, a, b = split_reps(body, exercise, scale, window)
-    score_reps(body, exercise, reps, scale, limits)
-    return Result(exercise, body, reps, heights, speed, a, b, scale, source, limits, _warnings(body, reps, fps))
+    score_reps(body, exercise, reps, scale, limits, bench)
+    warnings = _warnings(body, reps, fps) + _blind_spots(exercise, bench)
+    return Result(exercise, body, reps, heights, speed, a, b, scale, source, limits, warnings, bench)
 
 
-def _check_side_view(body, turns):
+def _check_view(body, turns, exercise):
     p = body.points[turns[0] : turns[-1] + 1]
     wide = np.nanmedian(np.abs(p[:, SHOULDER, 0] - p[:, SHOULDER + 1, 0]))
     torso = np.nanmedian(np.linalg.norm(p[:, SHOULDER] - p[:, HIP], axis=1))
-    if wide > SIDE_ON * torso:
-        raise FormCoachError("This looks like a front or back view. Film from the side, with the working arm "
-                             "nearest the camera.")
+    from_front = wide > SIDE_ON * torso
+    if EXERCISES[exercise].front and not from_front:
+        raise FormCoachError("This looks like a side view. Use --exercise curl for it, or film from the front.")
+    if from_front and not EXERCISES[exercise].front:
+        hint = " For a curl filmed from the front, use --exercise curl-front." if exercise == "curl" else ""
+        raise FormCoachError("This looks like a front, back or angled view. Film from the side, with the working arm "
+                             "nearest the camera." + hint)
+
+
+def _blind_spots(exercise, bench):
+    """What this view cannot tell, so a high score is not misread."""
+    if exercise == "curl-front":
+        return ["From the front I cannot see torso swing, elbows drifting forward or elbow angles. Do not compare "
+                "this score with a side view."]
+    if exercise == "press" and bench is None:
+        return ["I did not score your back on the pad. Add --bench with the backrest's lean in degrees "
+                "(0 = upright) to include it."]
+    return []
 
 
 def _warnings(body, reps, fps):

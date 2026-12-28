@@ -94,3 +94,82 @@ def noisy(marks, px=1.5, seed=1):
     out = marks.copy()
     out[..., :2] += np.random.default_rng(seed).normal(0, px, out[..., :2].shape)
     return out
+
+
+def two_link(sh, wr, side):
+    """Elbow between a shoulder and a wrist. side = -1 puts it to the left, 1 to the right."""
+    line = wr - sh
+    reach = np.linalg.norm(line)
+    a = np.degrees(np.arccos(np.clip((UPPER**2 + reach**2 - FORE**2) / (2 * UPPER * reach), -1, 1)))
+    return sh + d(np.degrees(np.arctan2(line[0], -line[1])) - side * -a) * UPPER
+
+
+def rdl(reps=5, lower=1.8, pause=0.2, lift=1.0, rest=0.5, hinge=70, knee=165, away=0, fps=30, **kw):
+    """Hip hinge facing left. `away` = cm the weights are held in front of the middle of the foot."""
+    out = []
+    for p in profile(reps, lower, pause, lift, rest, fps, **kw):
+        an = np.array([420.0, 1150.0])
+        kn = an + d(0) * SHIN
+        hi = kn + d((180 - knee) * p) * THIGH
+        sh = hi + d(-hinge * p) * TORSO
+        foot = an[0] - 13
+        arm = UPPER + FORE - 1
+        x = np.clip(foot - away / CM_PER_PX - sh[0], -0.8 * arm, 0.8 * arm)
+        wr = sh + [x, np.sqrt(arm**2 - x**2)]
+        ear = sh + d(-hinge * p) * 0.12 * PX
+        out.append(frame(sh, sh + (wr - sh) * UPPER / arm, wr, hi, kn, an, ear, ear + [-25, 5]))
+    return np.array(out)
+
+
+def _seat(lean):
+    hi = np.array([420.0, 850.0])
+    kn = hi + d(-80) * THIGH
+    return hi, kn, kn + d(180) * SHIN, hi + d(lean) * TORSO
+
+
+def press(reps=5, lower=1.3, pause=0.2, lift=1.0, rest=0.8, bench=15, arch=0, low=0.25, high=0.995, fps=30, **kw):
+    """Seated dumbbell press, facing left, leaning back on a bench."""
+    out = []
+    for p in profile(reps, lower, pause, lift, rest, fps, **kw):
+        hi, kn, an, sh = _seat(bench + arch)
+        wr = sh + [0, -(high + (low - high) * p) * (UPPER + FORE)]
+        ear = sh + d(bench) * 60
+        out.append(frame(sh, two_link(sh, wr, -1), wr, hi, kn, an, ear, ear + [-25, 5]))
+    return np.array(out)
+
+
+def triceps(reps=5, lower=1.8, pause=0.2, lift=0.8, rest=0.5, bottom=75, top=175, drift=0, fps=30, **kw):
+    """Seated overhead extension, facing left: the weight goes down behind the head."""
+    out = []
+    for p in profile(reps, lower, pause, lift, rest, fps, **kw):
+        hi, kn, an, sh = _seat(10)
+        up = -drift * p
+        el = sh + d(up) * UPPER
+        wr = el + d(up + 180 - (top + (bottom - top) * p)) * FORE
+        ear = sh + d(0) * 60
+        out.append(frame(sh, el, wr, hi, kn, an, ear, ear + [-25, 5]))
+    return np.array(out)
+
+
+def curl_front(reps=5, lift=0.8, pause=0.4, lower=1.7, rest=0.5, flare=0, tilt=0, lean=0, fps=30, **kw):
+    """Curl facing the camera. The forearm swings toward the camera, so it looks shorter halfway."""
+    out = []
+    for p in profile(reps, lift, pause, lower, rest, fps, **kw):
+        marks = np.zeros((33, 4))
+        marks[:, 3] = 0.95
+        floor, middle = 1150.0, 360.0
+        hips, chest = np.array([middle, floor - THIGH - SHIN]), None
+        chest = hips + d(lean * p) * TORSO
+        marks[:11, :2] = chest + [0, -0.11 * PX]
+        marks[7:9, 1] = floor + 0.036 * PX - 0.90 * PX
+        for k, side in ((0, 1), (1, -1)):  # the person's left is on the right of the picture
+            sh, hi = chest + [side * 80, 0], hips + [side * 45, 0]
+            el = sh + d(180 - side * (4 + flare * p)) * UPPER * (1 - 0.2 * p)  # elbows come forward a little
+            wr = el + [side * 14, np.cos(np.radians(165 * p)) * FORE - side * tilt / CM_PER_PX / 2 * p]
+            for j, at in ((11, sh), (13, el), (15, wr), (17, wr), (19, wr), (21, wr), (23, hi),
+                          (25, hi + [0, THIGH]), (27, hi + [0, THIGH + SHIN]),
+                          (29, hi + [0, THIGH + SHIN + 0.036 * PX]),
+                          (31, hi + [side * 12, THIGH + SHIN + 0.036 * PX])):
+                marks[j + k, :2] = at
+        out.append(marks)
+    return np.array(out)

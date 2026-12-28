@@ -1,0 +1,110 @@
+"""Remember the numbers of every set on this computer and show how they change."""
+
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import subprocess
+from pathlib import Path
+
+import imageio_ffmpeg
+import numpy as np
+
+from . import FormCoachError
+from .exercises import EXERCISES
+from .scoring import grade, load_limits
+
+# Differences smaller than this are within what the tracking can tell apart.
+SAME = {"deg": 3, "cm": 1, "s": 0.1}
+
+
+def path():
+    return Path(os.environ.get("FORMCOACH_HOME") or Path.home() / ".formcoach") / "history.json"
+
+
+def load():
+    """Every saved set, oldest first."""
+    if not path().exists():
+        return []
+    try:
+        sets = json.loads(path().read_text(encoding="utf-8"))["sets"]
+        return sorted(sets, key=lambda s: s["when"])
+    except (ValueError, KeyError, TypeError) as e:
+        raise FormCoachError(f"The progress file is damaged: {path()}. Rename it to start a new one.") from e
+
+
+def recorded(video):
+    """When the video was filmed: from the file itself if it says so, else its last change."""
+    info = subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-hide_banner", "-i", str(video)], check=False,
+                          stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace").stderr
+    found = re.search(r"creation_time\s*:\s*(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)", info)
+    if found and not found[1].startswith(("1904", "1970")):  # some apps write an empty date
+        return dt.datetime.fromisoformat(found[1]).replace(tzinfo=dt.UTC).astimezone().replace(tzinfo=None)
+    return dt.datetime.fromtimestamp(Path(video).stat().st_mtime).replace(microsecond=0)
+
+
+def _fingerprint(video, *more):
+    """The same video always gives the same id, even after renaming or moving it."""
+    digest = hashlib.sha256()
+    with open(video, "rb") as f:
+        while block := f.read(1 << 20):
+            digest.update(block)
+    digest.update("|".join(more).encode())
+    return digest.hexdigest()[:16]
+
+
+def save(result, video, when, person):
+    values = {}
+    for key in result.limits:
+        known = [r.values[key] for r in result.reps if r.values[key] is not None]
+        if known:
+            values[key] = round(float(np.mean(known)), 3)
+    entry = {"id": _fingerprint(video, person, result.exercise), "when": when.isoformat(timespec="seconds"),
+             "person": person, "exercise": result.exercise, "video": Path(video).name, "reps": len(result.reps),
+             "score": round(result.average, 1), "values": values}
+    sets = [s for s in load() if s["id"] != entry["id"]] + [entry]
+    path().parent.mkdir(parents=True, exist_ok=True)
+    fresh = path().with_suffix(".new")  # replace in one step, so a crash cannot leave half a file
+    fresh.write_text(json.dumps({"version": 1, "sets": sets}, indent=1, ensure_ascii=False), encoding="utf-8")
+    fresh.replace(path())
+
+
+def previous(person, exercise, when):
+    """The last set of this exercise before `when`, or None."""
+    older = [s for s in load() if s["person"] == person and s["exercise"] == exercise
+             and s["when"] < when.isoformat(timespec="seconds")]
+    return older[-1] if older else None
+
+
+def report(person, exercise=None, limits=None):
+    limits = limits or load_limits()
+    sets = [s for s in load() if s["person"] == person and exercise in (None, s["exercise"])]
+    if not sets:
+        what = f" {EXERCISES[exercise].title.lower()}" if exercise else ""
+        raise FormCoachError(f"No sets saved yet for '{person}'. Score a{what or ' workout'} video first.")
+    blocks = []
+    for name in dict.fromkeys(s["exercise"] for s in sets):
+        mine = [s for s in sets if s["exercise"] == name]
+        lines = [f"{EXERCISES[name].title}: {len(mine)} set{'s' if len(mine) > 1 else ''}", "",
+                 f"{'Date':<12}{'Score':<8}{'Reps':<6}Video"]
+        lines += [f"{s['when'][:10]:<12}{s['score']:<8.0f}{s['reps']:<6}{s['video']}" for s in mine]
+        lines += ["", *(_changes(mine[0], mine[-1], limits[name]) if len(mine) > 1
+                        else ["Score another set to see what changed."])]
+        blocks.append("\n".join(lines))
+    return "\n\n".join(blocks)
+
+
+def _changes(first, last, limits):
+    """Averages of the first and latest set, for every check that was off in either."""
+    out = []
+    for key, limit in limits.items():
+        a, b = first["values"].get(key), last["values"].get(key)
+        if a is None or b is None or not (grade(a, limit) or grade(b, limit)):
+            continue
+        gain = (b - a) * (1 if limit.bigger_is_better else -1)
+        word = "about the same" if abs(gain) < SAME[limit.unit] else "better" if gain > 0 else "worse"
+        out.append(f"  {limit.name:<26}{limit.show(a):>8} -> {limit.show(b):<9}{word} (aim {limit.aim})")
+    if not out:
+        return ["Every check was good on average in both the first and the latest set."]
+    return ["From the first set to the latest, on average:", *out]

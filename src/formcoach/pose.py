@@ -83,6 +83,10 @@ class Body:
         return (self.points[:, WRIST] + self.points[:, PINKY] + self.points[:, INDEX]) / 3
 
     @property
+    def far_hand(self):
+        return (self.points[:, WRIST + 1] + self.points[:, PINKY + 1] + self.points[:, INDEX + 1]) / 3
+
+    @property
     def seen(self):
         """How clearly the near side is visible, smoothed, 0 where nobody is tracked."""
         return medfilt(np.nan_to_num(self.visibility[:, MAIN].mean(1)), 9)

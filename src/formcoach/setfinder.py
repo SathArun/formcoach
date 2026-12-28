@@ -6,13 +6,14 @@ import numpy as np
 from scipy.signal import find_peaks, savgol_filter
 
 from . import FormCoachError
-from .pose import EAR, HIP, NOSE, SHOULDER, WRIST, make_body, odd, runs
+from .exercises import EXERCISES, bend, height_signal, in_position
+from .pose import make_body, odd, runs
 
-SLOW = 0.10  # m/s: below this the weight counts as stopped
+SLOW = 0.10  # m/s: below this the weight counts as stopped...
+SLOW_SHARE = 0.25  # ...or below this share of the top speed, so slow, careful lifting is not cut short
+SLOWEST = 0.04  # m/s: tracking jitter can look this fast
 HOLD_CM = 1.0  # the squeeze lasts while the weight stays this close to its highest point
-MIN_BEND = 40  # degrees the elbow must bend and straighten for a movement to count as a rep
 SEEN_BEND = 10  # degrees that must be visible on both sides of the turning point
-EXERCISES = {"curl": "BICEP CURL", "row": "ROW", "pushup": "PUSH-UP"}
 
 
 @dataclass
@@ -37,84 +38,62 @@ class Rep:
         return self.cut_start or self.cut_end
 
 
-def in_position(body, exercise):
-    """Frames where the body is in the starting posture of this exercise."""
-    a = body.angles
-    lean = np.abs(a["torso"])
-    with np.errstate(invalid="ignore"):
-        if exercise == "curl":
-            ok = (lean < 35) & (a["knee"] > 140) & (a["hip"] > 135)
-        elif exercise == "row":
-            ok = (lean > 35) & (lean < 115) & (body.points[:, WRIST, 1] > body.points[:, SHOULDER, 1])
-        else:
-            ok = (lean > 50) & (lean < 115) & (a["knee"] > 145) & (a["hip"] > 140)
-    return ok & (body.seen > 0.5)
-
-
 def pick_side(landmarks, fps, width, height, exercise):
-    """Choose the side nearest the camera and turn the body to face left."""
-    best = max(("left", "right"), key=lambda s: _side_score(make_body(landmarks, fps, width, height, s), exercise))
-    body = make_body(landmarks, fps, width, height, best)
+    """Choose the side nearest the camera and turn the body to face left. Front views stay as they are."""
+    move = EXERCISES[exercise]
+    turned = lambda side, flip=False: make_body(landmarks, fps, width, height, side, flip)
+    best = "left" if move.front else max(("left", "right"), key=lambda s: _side_score(turned(s), exercise))
+    body = turned(best)
     ok = in_position(body, exercise)
     if not ok.any():
         raise FormCoachError(
-            f"I could not see anyone in a {EXERCISES[exercise].lower()} position. Check --exercise, and film "
-            "from the side with your whole body in the frame.")
-    p = body.points[ok]
-    if exercise == "curl":
-        toward = np.nanmedian(p[:, NOSE, 0] - p[:, EAR, 0])
-    else:  # the nose is no guide when someone looks at the floor
-        toward = np.nanmedian(p[:, SHOULDER, 0] - p[:, HIP, 0])
-    return make_body(landmarks, fps, width, height, best, face_right=toward > 0)
+            f"I could not see anyone in a {move.title.lower()} position. Check --exercise, and film from the "
+            f"{'front' if move.front else 'side'} with your whole body in the frame.")
+    back, forward = move.toward
+    toward = np.nanmedian(body.points[ok, forward, 0] - body.points[ok, back, 0])
+    return turned(best, bool(not move.front and toward > 0))
 
 
 def _side_score(body, exercise):
     return float((np.nan_to_num(body.seen) * in_position(body, exercise)).sum())
 
 
-def height_signal(body, exercise, cm_per_px):
-    """Height in cm of the weight, or of the shoulders above the planted hand for push-ups."""
-    if exercise == "pushup":  # relative to the hand, so a moving phone does not matter
-        return (body.points[:, WRIST, 1] - body.points[:, SHOULDER, 1]) * cm_per_px
-    return -body.hand[:, 1] * cm_per_px
-
-
 def find_turns(body, exercise, window=None):
     """Frames where each rep turns around, plus the limits of the set."""
-    fps, elbow = body.fps, body.angles["elbow"]
+    fps, move, angles = body.fps, EXERCISES[exercise], bend(body, exercise)
     ok = in_position(body, exercise)
     if window:
         ok[: window[0]] = False
         ok[window[1]:] = False
     for a, b in runs(~ok):  # bridge short tracking drop-outs
-        if a > 0 and b < len(ok) and b - a <= 0.3 * fps and not np.isnan(elbow[a:b]).any():
+        if a > 0 and b < len(ok) and b - a <= 0.3 * fps and not np.isnan(angles[a:b]).any():
             ok[a:b] = True
     best = ([], 0, 0)
     for a, b in runs(ok):
         if b - a < 0.8 * fps:
             continue
-        turns = _bends(elbow[a:b], fps, a)
+        turns = _bends(angles[a:b], fps, a, move.least)
         for group in _split_far_apart(turns, fps):
             if len(group) > len(best[0]):
                 best = (group, a, b)
     turns, a, b = best
     if not turns:
         raise FormCoachError(
-            f"I found no full {EXERCISES[exercise].lower()} reps. Check --exercise and that the working arm is on the "
+            f"I found no full {move.title.lower()} reps. Check --exercise and that the working arm is on the "
             "camera side. If the set is there, point to it with --start and --end (seconds).")
     margin = int(3 * fps)
     return turns, max(a, turns[0] - margin), min(b, turns[-1] + margin)
 
 
-def _bends(elbow, fps, offset):
-    """Frames where the elbow is bent the most, one per rep."""
-    # Padding with a straight arm keeps a last rep whose second half is not in the video.
+def _bends(elbow, fps, offset, least):
+    """Frames where the elbow (or hip) is bent the most, one per rep."""
+    # Padding with a straight joint keeps a last rep whose second half is not in the video.
     padded = np.r_[np.nanmax(elbow), elbow, np.nanmax(elbow)]
-    found, info = find_peaks(-padded, prominence=MIN_BEND, distance=max(1, int(0.5 * fps)))
+    found, info = find_peaks(-padded, prominence=least, distance=max(1, int(0.5 * fps)))
     out = []
-    for t, bend in zip(found - 1, info["prominences"]):
+    for t, size in zip(found - 1, info["prominences"]):
         seen_both_ways = min(np.nanmax(elbow[: t + 1]), np.nanmax(elbow[t:])) - elbow[t] >= SEEN_BEND
-        if seen_both_ways and bend >= 0.5 * np.median(info["prominences"]):
+        if seen_both_ways and size >= 0.5 * np.median(info["prominences"]):
             out.append(int(t) + offset)
     return out
 
@@ -133,6 +112,28 @@ def _drop_setup(turns, height):
     return turns
 
 
+def _highest(height, t, near, a, b):
+    """Climb from frame t to the top of this rep. The elbow can bend most well after the weight peaks."""
+    while True:
+        lo, hi = max(a, t - near), min(b, t + near + 1)
+        best = lo + int(np.nanargmax(height[lo:hi]))
+        if best == t or height[best] <= height[t]:
+            return t
+        t = best
+
+
+def _stopped(speed, height, turns, a, b):
+    """Frames where the weight stands still, judged separately for every lift and lowering."""
+    moving = np.abs(np.nan_to_num(speed, nan=9))
+    limit = np.full(len(speed), SLOW)
+    ends = [a] + [p + int(np.nanargmin(height[p:q])) for p, q in zip(turns, turns[1:])] + [b]
+    edges = sorted({*ends, *turns})
+    for p, q in zip(edges, edges[1:]):
+        if not np.isnan(speed[p:q]).all():
+            limit[p:q] = np.clip(SLOW_SHARE * np.nanmax(np.abs(speed[p:q])), SLOWEST, SLOW)
+    return moving < limit
+
+
 def _split_far_apart(turns, fps):
     if len(turns) < 3:
         return [turns]
@@ -146,13 +147,11 @@ def split_reps(body, exercise, cm_per_px, window=None):
     fps = body.fps
     turns, a, b = find_turns(body, exercise, window)
     height = height_signal(body, exercise, cm_per_px)
-    lowers_first = exercise == "pushup"
+    move = EXERCISES[exercise]
+    lowers_first = move.lowers_first
     sign = -1 if lowers_first else 1  # +1: the turning point is the highest point
     near = int(0.35 * fps)
-    snapped = []
-    for t in turns:
-        lo, hi = max(a, t - near), min(b, t + near + 1)
-        snapped.append(lo + int(np.nanargmax(sign * height[lo:hi])))
+    snapped = [_highest(sign * height, t, near, a, b) for t in turns]
     turns = _drop_setup(sorted(set(snapped)), sign * height)
 
     # Range of motion: from each turning point to the far end between reps.
@@ -171,7 +170,7 @@ def split_reps(body, exercise, cm_per_px, window=None):
     first, last = next((r for r in runs(good) if r[0] + lo <= turns[0] < r[1] + lo), (0, 0))
     lo, hi = lo + first, lo + last
     speed[lo:hi] = savgol_filter(height[lo:hi], odd(7 * fps / 30), 2, deriv=1, delta=1 / fps) / 100
-    slow = np.abs(np.nan_to_num(speed, nan=9)) < SLOW
+    slow = _stopped(speed, sign * height, turns, a, b)
 
     far = float(np.median(sign * height[turns])) - travel  # usual level at the far end
 
@@ -204,6 +203,8 @@ def split_reps(body, exercise, cm_per_px, window=None):
         if cut_end:
             end = leaves(range(turn_out, beyond), beyond - 1)
         reps.append(Rep(start, turn_in, turn, turn_out, end, 0, cut_start, cut_end))
+    if move.overhead:  # getting the weight up or down is half a movement, not a rep
+        reps = [rep for rep in reps if not rep.partial] or reps
     for i, rep in enumerate(reps):
         if i + 1 < len(reps):
             rep.after = max(rep.end, reps[i + 1].start)

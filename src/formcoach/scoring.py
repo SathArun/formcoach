@@ -9,7 +9,7 @@ import numpy as np
 from scipy.signal import savgol_filter
 
 from . import FormCoachError
-from .pose import ANKLE, HIP, SHOULDER
+from .pose import ANKLE, EAR, ELBOW, HEEL, HIP, SHOULDER, TOE, WRIST, incline
 
 POINTS = {0: 0, 1: 4, 2: 8, None: 0}
 GRADES = {0: "good", 1: "slightly off", 2: "bad", None: "not scored"}
@@ -28,6 +28,7 @@ class Limit:
         return self.good > self.bad
 
     def show(self, value):
+        value = round(float(value), {"deg": 0, "s": 2}.get(self.unit, 1)) + 0.0  # never "-0"
         return {"deg": f"{value:.0f}°", "s": f"{value:.2f} s"}.get(self.unit, f"{value:.1f} {self.unit}")
 
     @property
@@ -86,8 +87,9 @@ def grade(value, limit):
     return 2 if (value - limit.bad) * sign < 0 else 1
 
 
-def score_reps(body, exercise, reps, cm_per_px, limits):
-    measure = {"curl": _curl, "row": _row, "pushup": _pushup}[exercise]
+def score_reps(body, exercise, reps, cm_per_px, limits, bench=None):
+    measure = {"curl": _curl, "row": _row, "pushup": _pushup, "rdl": _rdl, "triceps": _triceps,
+               "curl-front": _curl_front, "press": lambda *a: _press(*a, bench)}[exercise]
     for rep in reps:
         measure(_Rec(rep, body, cm_per_px), rep, body, cm_per_px)
         rep.grades = {key: grade(rep.values.get(key), limit) for key, limit in limits.items()}
@@ -112,15 +114,24 @@ class _Rec:
         if len(series) >= 5 and not np.isnan(series).any():
             series = savgol_filter(series, 5, 1)
         run = (np.fmax if biggest else np.fmin).accumulate(series)
+        run = np.maximum(0, run)  # smoothing can dip just below zero
         self.rep.live[key] = run
         self.at(key, run[-1], self.rep.end)
 
     def drift(self, key, series):
-        """Change since the start of the rep. Unknown if the start is not in the video."""
+        """Rise since the start of the rep, 0 if it only drops. Unknown if the start is not in the video."""
         if self.rep.cut_start:
             self.at(key, None, self.rep.end)
         else:
-            self.worst(key, series[self.during] - series[self.rep.start])
+            self.worst(key, np.maximum(0, series[self.during] - series[self.rep.start]))
+
+    def moved(self, key, *angles):
+        """Largest change of any of these angles since the start of the rep."""
+        if self.rep.cut_start:
+            self.at(key, None, self.rep.end)
+            return
+        change = [np.abs((a[self.during] - a[self.rep.start] + 180) % 360 - 180) for a in angles]
+        self.worst(key, np.max(change, axis=0))
 
     def straightest(self, key, series):
         """Largest elbow angle in the rest after the rep."""
@@ -136,12 +147,8 @@ def _curl(rec, rep, body, cm):
     a = body.angles
     rec.straightest("bottom", a["elbow"])
     rec.at("top", np.nanmin(a["elbow"][rec.during]), rep.turn_out)
-    start = rep.start
-    for key, name in (("pinned", "upper_arm"), ("swing", "torso")):
-        if rep.cut_start:
-            rec.at(key, None, rep.end)
-        else:
-            rec.worst(key, np.abs(a[name][rec.during] - a[name][start]))
+    rec.moved("pinned", a["upper_arm"])
+    rec.moved("swing", a["torso"])
     rec.drift("shoulder", -body.points[:, SHOULDER, 1] * cm)
     rec.at("squeeze", rep.phases["squeeze"], rep.turn_out)
     rec.at("lowering", rep.phases["lowering"], rep.end)
@@ -173,3 +180,52 @@ def _pushup(rec, rep, body, cm):
     rec.worst("hips", off * cm)
     rec.worst("head", a["head"][rec.during], biggest=False)
     rec.at("lowering", rep.phases["lowering"], rep.turn_in)
+
+
+def _rdl(rec, rep, body, cm):
+    a, p = body.angles, body.points
+    rec.at("hinge", np.nanmax(-a["torso"][rec.during]), rep.turn_out)
+    rec.worst("knee", a["knee"][rec.during], biggest=False)
+    foot = np.nanmedian((p[rec.during, HEEL, 0] + p[rec.during, TOE, 0]) / 2)
+    rec.worst("midfoot", np.abs(body.hand[rec.during, 0] - foot) * cm)
+    rec.worst("head", a["head"][rec.during], biggest=False)
+    rec.straightest("lockout", a["hip"])
+    rec.at("lean", None if rep.cut_end else max(0, np.nanmax(a["torso"][rep.end : rep.after + 1])), rep.after)
+    rec.at("lowering", rep.phases["lowering"], rep.turn_in)
+
+
+def _press(rec, rep, body, cm, bench):
+    a, p = body.angles, body.points
+    top = slice(rep.end, rep.after + 1)
+    rec.straightest("lockout", a["elbow"])
+    rec.at("depth", max(0, np.nanmin((p[:, EAR, 1] - p[:, WRIST, 1])[rec.during]) * cm), rep.turn_out)
+    stack = np.abs(np.nanmedian((p[:, WRIST, 0] - p[:, SHOULDER, 0])[top])) * cm
+    rec.at("stack", None if rep.cut_end else stack, min(rep.end + 1, rep.after))
+    if bench is None:
+        rec.at("pad", None, rep.end)
+    else:
+        rec.worst("pad", np.maximum(0, a["torso"][rec.during] - bench))
+    rec.at("lowering", rep.phases["lowering"], rep.turn_in)
+
+
+def _triceps(rec, rep, body, cm):
+    a = body.angles
+    rec.at("stretch", np.nanmin(a["elbow"][rec.during]), rep.turn_out)
+    rec.straightest("lockout", a["elbow"])
+    # Measured as a direction: the angle at the shoulder folds back at 180 when the arm is overhead.
+    rec.moved("upper_arm", incline(body.points[:, SHOULDER], body.points[:, ELBOW]) - a["torso"])
+    rec.moved("torso", a["torso"])
+    rec.at("squeeze", rep.phases["squeeze"], min(rep.after, rep.end + int(0.3 * body.fps)))
+    rec.at("lowering", rep.phases["lowering"], rep.turn_in)
+
+
+def _curl_front(rec, rep, body, cm):
+    p = body.points
+    short = ((p[:, WRIST, 1] - p[:, SHOULDER, 1]) + (p[:, WRIST + 1, 1] - p[:, SHOULDER + 1, 1])) / 2 * cm
+    rec.at("reach", max(0, np.nanmin(short[rec.during])), rep.turn_out)
+    rec.moved("flare", incline(p[:, SHOULDER], p[:, ELBOW]), incline(p[:, SHOULDER + 1], p[:, ELBOW + 1]))
+    rec.worst("level", np.abs(p[rec.during, WRIST, 1] - p[rec.during, WRIST + 1, 1]) * cm)
+    rec.moved("lean", body.angles["torso_mid"])
+    rec.drift("shoulder", -(p[:, SHOULDER, 1] + p[:, SHOULDER + 1, 1]) / 2 * cm)
+    rec.at("squeeze", rep.phases["squeeze"], rep.turn_out)
+    rec.at("lowering", rep.phases["lowering"], rep.end)

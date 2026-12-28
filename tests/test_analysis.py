@@ -35,15 +35,18 @@ def test_direction_and_side_do_not_change_the_result(exercise):
 @pytest.mark.parametrize("fps", [24, 30, 60])
 def test_times_are_in_seconds_at_any_frame_rate(fps):
     # Work out the true times from a very finely sampled copy of the same movement:
-    # the squeeze is within 1 cm of the top, and lowering ends when the hand is slower than 0.10 m/s.
+    # the squeeze is within 1 cm of the top, and a phase ends when the hand is slower than 0.10 m/s, or a
+    # quarter of that phase's top speed if the movement is slow.
     fine = 2000
     hand = -synth.curl(1, pause=0.5, lower=2.0, fps=fine)[:, 15, 1] * synth.CM_PER_PX
     squeeze = np.flatnonzero(hand > hand.max() - 1)
-    moving = np.flatnonzero(np.abs(np.gradient(hand, 1 / fine)) > 10)
+    speed, top = np.abs(np.gradient(hand, 1 / fine)), int(squeeze.mean())
+    first = np.flatnonzero(speed[:top] > min(10, speed[:top].max() / 4))[0]
+    last = top + np.flatnonzero(speed[top:] > min(10, speed[top:].max() / 4))[-1]
     rep = run("curl", synth.curl(4, pause=0.5, lower=2.0, fps=fps), fps=fps, cm_per_px=synth.CM_PER_PX).reps[1]
     assert rep.phases["squeeze"] == pytest.approx(len(squeeze) / fine, abs=0.1)
-    assert rep.phases["lowering"] == pytest.approx((moving[-1] - squeeze[-1]) / fine, abs=0.1)
-    assert rep.phases["lift"] == pytest.approx((squeeze[0] - moving[0]) / fine, abs=0.1)
+    assert rep.phases["lowering"] == pytest.approx((last - squeeze[-1]) / fine, abs=0.1)
+    assert rep.phases["lift"] == pytest.approx((squeeze[0] - first) / fine, abs=0.1)
 
 
 def test_curl_angles():

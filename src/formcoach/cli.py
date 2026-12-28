@@ -1,23 +1,25 @@
 """formcoach VIDEO --exercise curl --height 165"""
 
 import argparse
+import datetime as dt
 import json
 import os
 import sys
 import time
 from pathlib import Path
 
-from . import FormCoachError, __version__, tracking
+from . import FormCoachError, __version__, history, tracking
 from .analysis import analyze
+from .exercises import EXERCISES
 from .report import as_dict, as_text
 from .scoring import load_limits
-from .setfinder import EXERCISES
 from .video import free_name, probe, render, safe_stem, shaking
 
 
 def parser():
     p = argparse.ArgumentParser(prog="formcoach", description="Score every rep of a side-view workout video. "
-                                "Everything runs on this computer; your video is not uploaded.")
+                                "Everything runs on this computer; your video is not uploaded.",
+                                epilog="See how you change over time: formcoach progress")
     p.add_argument("video", type=Path)
     p.add_argument("--exercise", required=True, choices=list(EXERCISES))
     p.add_argument("--height", required=True, type=float, metavar="CM", help="your height in centimeters")
@@ -28,10 +30,37 @@ def parser():
     p.add_argument("--json", type=Path, metavar="FILE", help="also save the numbers as JSON")
     p.add_argument("--no-video", action="store_true", help="print the scores only")
     p.add_argument("--cm-per-px", type=float, metavar="N", help="set the scale yourself")
+    p.add_argument("--bench", type=float, metavar="DEG", help="seated press: how far the backrest leans back "
+                   "from upright, in degrees")
     p.add_argument("--workers", type=int, default=max(1, min(8, (os.cpu_count() or 2) // 2)),
                    help="processes to use (default: %(default)s)")
+    p.add_argument("--person", default="me", metavar="NAME", help="whose progress this counts for (default: me)")
+    p.add_argument("--date", type=dt.datetime.fromisoformat, metavar="YYYY-MM-DD",
+                   help="when the set was done (default: read from the video)")
+    p.add_argument("--no-history", action="store_true", help="do not save the numbers for progress tracking")
     p.add_argument("--version", action="version", version=__version__)
     return p
+
+
+def progress_parser():
+    p = argparse.ArgumentParser(prog="formcoach progress", description="Show how your sets change over time.")
+    p.add_argument("--exercise", choices=list(EXERCISES))
+    p.add_argument("--person", default="me", metavar="NAME")
+    p.add_argument("--limits", type=Path, metavar="FILE", help="your own scoring limits (TOML)")
+    return p
+
+
+def show_progress(args):
+    print(history.report(args.person, args.exercise, load_limits(args.limits)))
+
+
+def remember(args, result):
+    when = args.date or history.recorded(args.video)
+    before = history.previous(args.person, args.exercise, when)
+    if before:
+        print(f"Your set before this one ({before['when'][:10]}) scored {before['score']:.0f}; this one scored "
+              f"{result.average:.0f}. Details: formcoach progress --exercise {args.exercise}")
+    history.save(result, args.video, when, args.person)
 
 
 def run(args):
@@ -39,6 +68,8 @@ def run(args):
     info = probe(args.video)
     if args.cm_per_px is not None and not args.cm_per_px > 0:
         raise FormCoachError("--cm-per-px must be more than 0.")
+    if args.bench is not None and not 0 <= args.bench <= 60:
+        raise FormCoachError("--bench must be between 0 (upright) and 60 degrees.")
     first = int((args.start or 0) * info.fps)
     last = info.frames if args.end is None else int(args.end * info.fps)
     if not 0 <= first < min(last, info.frames):
@@ -49,10 +80,15 @@ def run(args):
     marks = tracking.track(args.video, workers=max(1, args.workers))
     window = (first, last) if args.start is not None or args.end is not None else None
     result = analyze(marks, info.fps, info.width, info.height, args.exercise, args.height, args.cm_per_px, window,
-                     limits)
+                     limits, args.bench)
     if shaking(args.video, result.first, result.last, result.person_box) > 0.02:
         result.warnings.append("The camera moved during the set, so speeds and centimeters are less reliable.")
     print(as_text(result))
+    if not args.no_history:
+        try:
+            remember(args, result)
+        except (FormCoachError, OSError) as e:  # never lose a finished result over this
+            say(f"Note: progress was not saved. {e}")
     folder = args.out or args.video.parent
     folder.mkdir(parents=True, exist_ok=True)
     if args.json:
@@ -70,9 +106,11 @@ def main(argv=None):
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
-    args = parser().parse_args(argv)
+    argv = sys.argv[1:] if argv is None else argv
+    work, args = (show_progress, progress_parser().parse_args(argv[1:])) if argv[:1] == ["progress"] else (
+        run, parser().parse_args(argv))
     try:
-        run(args)
+        work(args)
     except FormCoachError as e:
         print(f"Error: {e}", file=sys.stderr)
         return 1

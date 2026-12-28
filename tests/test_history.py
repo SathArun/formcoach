@@ -1,0 +1,103 @@
+"""Progress over time."""
+
+import datetime as dt
+
+import pytest
+import synth
+
+from formcoach import FormCoachError, cli, history
+from formcoach.analysis import analyze
+
+
+def curl(**kw):
+    return analyze(synth.curl(3, lower=2.2, **kw), 30, synth.W, synth.H, "curl", 165)
+
+
+def day(n, hour=9):
+    return dt.datetime(2026, 12, n, hour)
+
+
+@pytest.fixture
+def clip(tmp_path):
+    def make(name, content):
+        f = tmp_path / name
+        f.write_bytes(content.encode())
+        return f
+    return make
+
+
+def test_shows_improvement(clip):
+    history.save(curl(swing=18), clip("a.mp4", "a"), day(1), "me")
+    history.save(curl(swing=8), clip("b.mp4", "b"), day(15), "me")
+    text = history.report("me")
+    line = next(x for x in text.splitlines() if "No torso swing" in x)
+    assert "18°" in line and "8°" in line and "better" in line
+    assert text.index("2026-12-01") < text.index("2026-12-15")
+
+
+def test_getting_worse_and_tiny_changes_are_named_honestly(clip):
+    history.save(curl(swing=8, drift=20), clip("a.mp4", "a"), day(1), "me")
+    history.save(curl(swing=18, drift=21), clip("b.mp4", "b"), day(2), "me")
+    lines = history.report("me").splitlines()
+    assert "worse" in next(x for x in lines if "No torso swing" in x)
+    assert "about the same" in next(x for x in lines if "Elbow pinned" in x)
+
+
+def test_scoring_the_same_video_again_replaces_the_old_entry(clip):
+    f = clip("a.mp4", "a")
+    history.save(curl(swing=18), f, day(1), "me")
+    history.save(curl(swing=17), f, day(1), "me")
+    assert len(history.load()) == 1
+
+
+def test_people_and_exercises_are_kept_apart(clip):
+    history.save(curl(), clip("a.mp4", "a"), day(1), "me")
+    history.save(curl(), clip("b.mp4", "b"), day(2), "Sam")
+    row = analyze(synth.row(3), 30, synth.W, synth.H, "row", 165)
+    history.save(row, clip("c.mp4", "c"), day(3), "me")
+    text = history.report("me")
+    assert "BICEP CURL" in text and "ROW" in text and "2026-12-02" not in text
+    assert "ROW" not in history.report("me", "curl")
+
+
+def test_previous_set_is_the_latest_one_before_this(clip):
+    for n, swing in ((1, 18), (5, 8)):
+        history.save(curl(swing=swing), clip(f"{n}.mp4", str(n)), day(n), "me")
+    assert history.previous("me", "curl", day(4))["when"].startswith("2026-12-01")
+    assert history.previous("me", "curl", day(1)) is None
+
+
+def test_no_history_yet():
+    with pytest.raises(FormCoachError, match="No sets"):
+        history.report("me")
+
+
+def test_a_damaged_file_is_never_overwritten(clip):
+    history.path().parent.mkdir(parents=True)
+    history.path().write_text("{broken", encoding="utf-8")
+    with pytest.raises(FormCoachError, match="damaged"):
+        history.save(curl(), clip("a.mp4", "a"), day(1), "me")
+    assert history.path().read_text(encoding="utf-8") == "{broken"
+
+
+def test_the_file_has_numbers_only_not_video_or_folder(clip, tmp_path):
+    history.save(curl(), clip("a.mp4", "a"), day(1), "me")
+    assert str(tmp_path.name) not in history.path().read_text(encoding="utf-8")
+
+
+def test_date_comes_from_the_video_when_it_has_one(tmp_path):
+    import subprocess
+
+    import imageio_ffmpeg
+    f = tmp_path / "v.mp4"
+    subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error", "-f", "lavfi", "-i", "color=s=64x64:d=0.2",
+                    "-metadata", "creation_time=2026-03-04T12:00:00Z", str(f)], check=True)
+    want = dt.datetime(2026, 3, 4, 12, tzinfo=dt.UTC).astimezone().replace(tzinfo=None)
+    assert history.recorded(f) == want
+
+
+def test_progress_command(clip, capsys):
+    history.save(curl(), clip("a.mp4", "a"), day(1), "me")
+    assert cli.main(["progress"]) == 0
+    assert "2026-12-01" in capsys.readouterr().out
+    assert cli.main(["progress", "--exercise", "row"]) == 1

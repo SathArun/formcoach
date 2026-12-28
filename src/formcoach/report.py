@@ -4,8 +4,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .exercises import EXERCISES
 from .scoring import GRADES, POINTS
-from .setfinder import EXERCISES
 
 
 @dataclass
@@ -33,8 +33,8 @@ def fixes(result, most=3):
 
 def as_text(result):
     sec = lambda v: "-" if v is None else f"{v:.2f} s"
-    pause = "Top hold" if result.exercise == "pushup" else "Squeeze"
-    lines = [f"{EXERCISES[result.exercise]}: {len(result.reps)} reps, average {result.average:.0f}/100", "",
+    pause = "Top hold" if EXERCISES[result.exercise].lowers_first else "Squeeze"
+    lines = [f"{EXERCISES[result.exercise].title}: {len(result.reps)} reps, average {result.average:.0f}/100", "",
              f"{'Rep':<5}{'Score':<8}{'Lift':<10}{pause:<10}{'Lowering':<10}"]
     for i, r in enumerate(result.reps, 1):
         t = r.phases

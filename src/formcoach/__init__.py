@@ -1,6 +1,6 @@
-"""Score side-view curls, rows and push-ups from a phone video."""
+"""Score gym exercises from a phone video."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 
 class FormCoachError(Exception):
