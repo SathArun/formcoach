@@ -274,10 +274,14 @@ class Row:
         box = self.box = card(page.list)
         box.grid(row=n, column=0, sticky="ew", pady=(0, 8), padx=(0, 6))
         box.columnconfigure(0, weight=1)
-        text(box, video.name, 14, bold=True, wraplength=210).grid(row=0, column=0, sticky="w", padx=16, pady=(10, 0))
+        name = text(box, f"\u25b6  {video.name}", 14, bold=True, wraplength=210, cursor="hand2")
+        name.grid(row=0, column=0, sticky="w", padx=16, pady=(10, 0))
+        name.bind("<Button-1>", lambda _: self.view())
+        name.bind("<Enter>", lambda _: name.configure(text_color=ACCENT))
+        name.bind("<Leave>", lambda _: name.configure(text_color=INK))
         self.said = text(box, f"Already scored as {TITLES[done].lower()}. Pick an exercise to score it again."
                          if done else "", 12, color=SOFT, wraplength=700)
-        self.said.grid(row=1, column=0, columnspan=4, sticky="w", padx=16, pady=(0, 8))
+        self.said.grid(row=1, column=0, columnspan=5, sticky="w", padx=16, pady=(0, 8))
         self.guess = None if done else label_of(suggest(video.name))
         self.hint = button(box, f"{TITLES[LABELS[self.guess]]}?" if self.guess else "", lambda: self.choose(self.guess),
                            width=90, height=30, text_color=ACCENT, fg_color="transparent")
@@ -287,11 +291,18 @@ class Row:
         self.menu.configure(variable=self.label)
         self.menu.grid(row=0, column=2, padx=4, pady=(10, 0))
         kilos = plain(box)
-        kilos.grid(row=0, column=3, padx=(4, 14), pady=(10, 0))
+        kilos.grid(row=0, column=3, padx=4, pady=(10, 0))
         self.kilos = entry(kilos, self.weight, width=64)
         self.kilos.grid(row=0, column=0)
         text(kilos, "kg", 13, color=SOFT).grid(row=0, column=1, padx=(6, 0))
+        self.drop = button(box, "\u2715", lambda: page.remove(self), width=32, height=32, text_color=SOFT,
+                           fg_color="transparent")
+        self.drop.grid(row=0, column=4, padx=(2, 10), pady=(10, 0))
         show(self.hint, bool(self.guess))
+
+    def view(self):
+        """Play the video, to see which exercise it is."""
+        self.page.open_file(self.video)
 
     def exercise(self):
         return LABELS.get(self.label.get())
@@ -307,7 +318,7 @@ class Row:
         self.said.configure(text=what, text_color=color)
 
     def enable(self, yes):
-        for part in (self.hint, self.menu, self.kilos):
+        for part in (self.hint, self.menu, self.kilos, self.drop):
             enable(part, yes)
 
 
@@ -363,6 +374,13 @@ class WorkoutPage(Page):
         self.rows = [Row(self, n, *pair) for n, pair in enumerate(zip(videos, done))]
         show(self.empty, not self.rows)
         self.win.say("")
+        self.count()
+
+    def remove(self, row):
+        """Take a video off the list. The file itself stays where it is."""
+        self.rows.remove(row)
+        row.box.destroy()
+        show(self.empty, not self.rows)
         self.count()
 
     def new_person(self):

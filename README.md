@@ -77,7 +77,8 @@ The window follows the light or dark mode of your computer and has three pages:
 
 - **Score a set.** Drop in a video or click to choose one, pick the exercise, check your height, add the weight if you like and
   press Start. The scores show as soon as they are known, while the coached video is still being drawn.
-- **Whole workout.** Choose or drop a folder, or drop several videos. Say which exercise each one shows and press Start: they are
+- **Whole workout.** Choose or drop a folder, or drop several videos. Click a name to play the video, say which
+  exercise it shows, and press Start. The ✕ takes a video off the list, not off your computer. They are
   scored one after the other. A video that cannot be scored says why, and does not stop the others. Unlike with the
   `workout` command, the camera angle of a video is only checked when its turn comes.
 - **Progress.** Your scores over time, for all exercises or one, with a button to save the picture.

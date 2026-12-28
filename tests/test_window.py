@@ -371,6 +371,29 @@ def test_videos_scored_before_are_marked_and_left_alone(win, tmp_path, monkeypat
     assert "Already scored" in page.rows[0].said.cget("text") and page.rows[0].exercise() is None
 
 
+def test_a_video_can_be_removed_from_the_list_but_not_from_the_computer(win, tmp_path):
+    page = fill(win, tmp_path, "a.mp4", "b.mp4")
+    for row in page.rows:
+        row.choose(CURL)
+    page.rows[0].drop.invoke()
+    assert [r.video.name for r in page.rows] == ["b.mp4"] and (tmp_path / "a.mp4").exists()
+    assert "1 set" in page.go.cget("text") and not shown(page.empty)
+    page.start()
+    assert not usable(page.rows[0].drop)  # not while it runs
+    win.stop()
+    win.listen()
+    page.rows[0].drop.invoke()
+    assert not page.rows and shown(page.empty)
+
+
+def test_clicking_a_name_plays_the_video(win, tmp_path, monkeypatch):
+    opened = []
+    monkeypatch.setattr(window, "show_file", opened.append)
+    row = fill(win, tmp_path, "a.mp4").rows[0]
+    row.view()
+    assert opened == [tmp_path / "a.mp4"]
+
+
 # Progress
 
 def test_progress_shows_the_chart_and_the_numbers(win, tmp_path):
