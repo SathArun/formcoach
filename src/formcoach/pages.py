@@ -36,6 +36,7 @@ from .workout import VIDEOS, suggest
 
 PICK = "Pick the exercise"
 ALL = "All exercises"
+MANY, FIRST = 20, 3  # saved sets listed at a time, and the row where that list starts
 TITLES = {name: move.title.capitalize() for name, move in EXERCISES.items()}
 KINDS = [("Videos", " ".join(f"*{end} *{end.upper()}" for end in sorted(VIDEOS))), ("All files", "*")]
 TIPS = ("Film from the side, with the working arm nearest the camera. Pull-ups: from the front or back.",
@@ -624,6 +625,45 @@ def _lost(numbers):
     return out
 
 
+class SavedSet:
+    """One set in the list for correcting and deleting."""
+
+    def __init__(self, page, n, saved):
+        self.page, self.id, self.asked = page, saved["id"], False
+        box = self.box = plain(page.list)
+        box.grid(row=n, column=0, sticky="ew", padx=16, pady=(12 if n == FIRST else 2, 2))
+        box.columnconfigure(0, weight=1)
+        text(box, f"{TITLES[saved['exercise']]}, {saved['score']:.0f} points, {saved['reps']} reps", 14, bold=True
+             ).grid(row=0, column=0, sticky="w")
+        text(box, saved["video"], 12, color=SOFT, wraplength=250).grid(row=1, column=0, sticky="w")
+        kg = saved.get("weight")
+        self.date = tk.StringVar(box, saved["when"][:10])
+        self.weight = tk.StringVar(box, "" if kg is None else f"{kg:g}")
+        for column, (variable, width) in enumerate(((self.date, 104), (self.weight, 60)), 1):
+            entry(box, variable, width).grid(row=0, column=column, rowspan=2, padx=4)
+        text(box, "kg", 13, color=SOFT).grid(row=0, column=3, rowspan=2, padx=(0, 8))
+        self.keep = button(box, "Save", self.save, width=64)
+        self.keep.grid(row=0, column=4, rowspan=2, padx=4)
+        self.drop = button(box, "Delete", self.delete, width=84, text_color=BAD)
+        self.drop.grid(row=0, column=5, rowspan=2, padx=(4, 0))
+
+    def save(self):
+        def change():
+            day = read_day(self.date.get())
+            if day is None:
+                raise FormCoachError("Please type the date of the set, like 2026-12-28.")
+            history.correct(self.id, day, history.kilos(self.weight.get()))
+        self.page.change(change, "Saved.")
+
+    def delete(self):
+        if not self.asked:
+            self.asked = True
+            self.drop.configure(text="I'm sure")
+            self.page.win.say("This takes the set out of your progress. Click again to delete it. The video stays.")
+            return
+        self.page.change(lambda: history.delete(self.id), "Deleted. To get it back, score the video again.")
+
+
 class ProgressPage(Page):
     def __init__(self, win):
         super().__init__(win, "Progress")
@@ -632,6 +672,9 @@ class ProgressPage(Page):
         self.exercise.grid(row=0, column=1, padx=10)
         self.keep = button(self.head, "Save picture", self.save)
         self.keep.grid(row=0, column=2)
+        self.edit = button(self.head, "", self.switch, width=110)
+        self.edit.grid(row=0, column=3, padx=(10, 0))
+        self.editing, self.sets, self.most = False, [], MANY
         self.list = ctk.CTkScrollableFrame(self.body, fg_color=CARD, corner_radius=14)
         self.list.grid(row=1, column=0, sticky="nsew")
         self.list.columnconfigure(0, weight=1)
@@ -639,22 +682,59 @@ class ProgressPage(Page):
         self.picture.grid(row=0, column=0, sticky="w")
         self.words = text(self.list, "", 13, wraplength=740)
         self.words.grid(row=1, column=0, sticky="w", padx=36, pady=(0, 20))
+        self.help = text(self.list, "Correct the date or the weight and press Save. Wrong exercise or person? Delete "
+                         "the set and score the video again.", 13, color=SOFT, wraplength=640)
+        self.help.grid(row=2, column=0, sticky="w", padx=16, pady=(14, 0))
+        self.older = button(self.list, "Show older sets", self.more)
 
     def new_person(self):
-        self.which = None
+        self.which, self.editing, self.most = None, False, MANY
+
+    def switch(self):
+        """Between looking at the progress and correcting it."""
+        self.editing, self.most = not self.editing, MANY
+        self.win.say("")
+        self.refresh()
+
+    def more(self):
+        self.most += MANY
+        self.refresh()
+
+    def change(self, work, done):
+        """Change the saved sets and show the result."""
+        try:
+            work()
+        except (FormCoachError, OSError) as e:
+            self.win.say(str(e))
+            return
+        self.refresh()
+        self.win.say(done)
+
+    def show_sets(self, entries):
+        """The list for correcting, newest first. Without entries it goes away."""
+        for row in self.sets:
+            row.box.destroy()
+        newest = entries[::-1][: self.most]
+        self.sets = [SavedSet(self, n, entry) for n, entry in enumerate(newest, FIRST)]
+        self.older.grid(row=FIRST + len(newest), column=0, pady=16)
+        show(self.older, len(entries) > len(newest))
+        for part in (self.picture, self.words):
+            show(part, not entries)
+        show(self.help, bool(entries))
 
     def choose_exercise(self, title):
         self.which = next((name for name, t in TITLES.items() if t == title), None)
         self.refresh()
 
     def refresh(self):
-        person, sets = self.win.person, []
+        person, sets, mine = self.win.person, [], []
         self.picture.configure(image=None)
         try:
             words = history.report(person, self.which)
             sets = chart.comparable(person, self.which)
-            mine = dict.fromkeys(s["exercise"] for s in history.load() if s["person"] == person)
-            self.exercise.configure(values=[ALL, *(TITLES[name] for name in mine)])
+            mine = [s for s in history.load() if s["person"] == person]
+            names = dict.fromkeys(s["exercise"] for s in mine)
+            self.exercise.configure(values=[ALL, *(TITLES[name] for name in names)])
         except FormCoachError as e:
             words = str(e)
             self.exercise.configure(values=[ALL])
@@ -664,6 +744,11 @@ class ProgressPage(Page):
             self.shown = ctk.CTkImage(light, dark, size=(light.width * 0.7, light.height * 0.7))
             self.picture.configure(image=self.shown)
         self.words.configure(text=words, font=fixed(13) if sets else font(13))
+        mine = [s for s in mine if self.which in (None, s["exercise"])]
+        self.editing = self.editing and bool(mine)
+        self.edit.configure(text="Done" if self.editing else "Correct sets")
+        self.show_sets(mine if self.editing else [])
+        enable(self.edit, bool(mine))
         enable(self.keep, bool(sets))
 
     def save(self):

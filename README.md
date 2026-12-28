@@ -88,7 +88,9 @@ The window follows the light or dark mode of your computer and has three pages, 
 - **Suggestions.** On both pages formcoach looks at the video for a few seconds and suggests the exercise. Click the suggestion to
   accept it; nothing is picked for you. It says nothing when it is not sure. It got all 16 videos it was tried on right, 4 of
   which were kept aside while it was built, but they show only two people, and most exercises only once. So do check it.
-- **Progress.** Your scores over time, for all exercises or one, with a button to save the picture.
+- **Progress.** Your scores over time, for all exercises or one, with a button to save the picture. **Correct sets** lists
+  what is saved: change the date or the weight, or delete a set. If it was scored as the wrong exercise, delete it and score
+  the video again.
 
 Pick who is training at the bottom left: everyone has their own progress, height and bench angle. Take the tick away from
 **Save to progress** to only see the scores, and choose under **Save videos in** where the videos go. You can stop at any time. The
@@ -137,7 +139,8 @@ formcoach progress --chart progress.png
 It shows the scores over time and what changed most, one chart per exercise. It has no video names in it.
 
 Only numbers (weights included), dates and video names are saved, in `.formcoach/history.json` in your home folder. Your
-height and bench angle are in `settings.json` next to it. Nothing is uploaded. Delete the folder to forget everything.
+height and bench angle are in `settings.json` next to it. Nothing is uploaded. To correct or delete one set, use the
+[window](#use-a-window). Delete the folder to forget everything.
 
 ## Filming
 

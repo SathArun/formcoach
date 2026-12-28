@@ -67,6 +67,45 @@ def test_previous_set_is_the_latest_one_before_this(clip):
     assert history.previous("me", "curl", day(1)) is None
 
 
+def test_a_set_can_be_deleted(clip):
+    video = clip("a.mp4", "a")
+    history.save(curl(), video, day(1), "me")
+    history.save(curl(), video, day(1), "Sam")
+    mine = next(s for s in history.load() if s["person"] == "me")
+    history.delete(mine["id"])
+    assert [s["person"] for s in history.load()] == ["Sam"]
+    with pytest.raises(FormCoachError, match="no longer"):
+        history.delete(mine["id"])
+
+
+def test_date_and_weight_can_be_corrected_and_nothing_else_changes(clip):
+    video = clip("a.mp4", "a")
+    history.save(curl(), video, day(5, 18), "me", 10)
+    before, = history.load()
+    history.correct(before["id"], dt.date(2026, 3, 1), 12.5)
+    after, = history.load()
+    assert after["when"] == "2026-03-01T18:00:00" and after["weight"] == 12.5  # the time of day stays
+    same = lambda s: {k: v for k, v in s.items() if k not in ("when", "weight", "dated")}
+    assert same(after) == same(before)
+    history.correct(before["id"], dt.date(2026, 3, 1), None)
+    assert history.load()[0]["weight"] is None
+
+
+def test_a_corrected_date_survives_scoring_the_video_again(clip):
+    video = clip("a.mp4", "a")
+    history.save(curl(), video, day(5), "me")
+    assert history.corrected(video, "me", "curl") is None
+    saved, = history.load()
+    history.correct(saved["id"], day(5).date(), 10)  # only the weight
+    assert history.corrected(video, "me", "curl") is None
+    history.correct(saved["id"], dt.date(2026, 3, 1), 10)
+    when = history.corrected(video, "me", "curl")
+    assert when == dt.datetime(2026, 3, 1, day(5).hour)
+    history.save(curl(), video, when, "me")
+    assert history.corrected(video, "me", "curl") == when  # and the time after that
+    assert history.corrected(video, "Sam", "curl") is None
+
+
 def test_no_history_yet():
     with pytest.raises(FormCoachError, match="No sets"):
         history.report("me")

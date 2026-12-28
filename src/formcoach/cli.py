@@ -90,7 +90,8 @@ def show_progress(args):
 
 
 def remember(args, result):
-    when = args.date or history.recorded(args.video)
+    when = (args.date or history.corrected(args.video, args.person, args.exercise)
+            or history.recorded(args.video))
     weight = history.kilos(args.weight)
     before = history.previous(args.person, args.exercise, when)
     if before:

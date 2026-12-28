@@ -104,14 +104,51 @@ def save(result, video, when, person, weight=None):
         if known:
             values[key] = round(float(np.mean(known)), 3)
     before, this = load(), _fingerprints(video, person)[result.exercise]
+    old = next((s for s in before if s["id"] == this), {})
     if weight is None:
-        weight = next((s.get("weight") for s in before if s["id"] == this), None)
+        weight = old.get("weight")
     entry = {"id": this, "when": when.isoformat(timespec="seconds"),
              "person": person, "exercise": result.exercise, "video": Path(video).name, "reps": len(result.reps),
              "weight": weight, "score": round(result.average, 1), "scoring": SCORING,
              "values": values}
+    if old.get("dated") and old["when"] == entry["when"]:
+        entry["dated"] = True
     sets = [s for s in before if s["id"] != this] + [entry]
     write_json(path(), {"version": 1, "sets": sets})
+
+
+def _find(entry_id):
+    sets = load()
+    entry = next((s for s in sets if s["id"] == entry_id), None)
+    if entry is None:
+        raise FormCoachError("That set is no longer there.")
+    return sets, entry
+
+
+def delete(entry_id):
+    """Forget one set. The video stays, so it can be scored again."""
+    sets, entry = _find(entry_id)
+    sets.remove(entry)
+    write_json(path(), {"version": 1, "sets": sets})
+
+
+def correct(entry_id, day, weight):
+    """Change the day and the weight of a set. The score belongs to the video, so it stays as it is."""
+    sets, entry = _find(entry_id)
+    if entry["when"][:10] != day.isoformat():
+        entry["when"] = day.isoformat() + entry["when"][10:]
+        entry["dated"] = True  # given by hand: scoring the video again must not undo it
+    entry["weight"] = weight
+    write_json(path(), {"version": 1, "sets": sets})
+
+
+def corrected(video, person, exercise):
+    """When this set was done according to the person, if they ever corrected it."""
+    mine = [s for s in load() if s.get("dated") and s["person"] == person and s["exercise"] == exercise]
+    if not mine:
+        return None
+    this = _fingerprints(video, person)[exercise]
+    return next((dt.datetime.fromisoformat(s["when"]) for s in mine if s["id"] == this), None)
 
 
 def is_older(entry):

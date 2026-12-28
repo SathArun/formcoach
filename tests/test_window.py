@@ -833,6 +833,77 @@ def test_progress_shows_the_chart_and_the_numbers(win, tmp_path):
     assert (tmp_path / "p.png").exists() and "p.png" in win.status.cget("text")
 
 
+def edit_sets(win, *sets):
+    from test_chart import saved
+
+    saved(*sets)
+    win.show("progress")
+    page = win.progress
+    page.edit.invoke()
+    return page
+
+
+def test_saved_sets_are_listed_newest_first_for_the_chosen_exercise(win):
+    from test_chart import CURLS
+
+    page = edit_sets(win, *CURLS, (3, "row", 75, {}))
+    assert [row.date.get() for row in page.sets] == ["2026-11-20", "2026-11-08", "2026-11-03", "2026-11-01"]
+    assert not shown(page.words)
+    page.choose_exercise(chart.EXERCISES["row"].title.capitalize())
+    assert [row.date.get() for row in page.sets] == ["2026-11-03"]
+    page.edit.invoke()
+    assert shown(page.words) and not page.sets
+
+
+def test_a_set_is_only_deleted_after_a_second_click(win):
+    from test_chart import CURLS
+
+    page = edit_sets(win, *CURLS)
+    page.sets[1].drop.invoke()
+    assert len(history.load()) == 3 and "sure" in page.sets[1].drop.cget("text")
+    page.sets[1].drop.invoke()
+    assert [s["score"] for s in history.load()] == [70, 84] and len(page.sets) == 2
+    assert "Deleted" in win.status.cget("text")
+
+
+def test_a_set_can_be_corrected_and_mistakes_are_explained(win):
+    from test_chart import CURLS
+
+    page = edit_sets(win, *CURLS)
+    row = page.sets[0]
+    row.weight.set("lots")
+    row.keep.invoke()
+    assert "kilograms" in win.status.cget("text")
+    row.weight.set("12,5")
+    row.date.set("")
+    row.keep.invoke()
+    assert "date" in win.status.cget("text") and history.load()[-1].get("weight") is None
+    row.date.set("2026-11-02")
+    row.keep.invoke()
+    assert [(s["when"][:10], s.get("weight")) for s in history.load()][1] == ("2026-11-02", 12.5)
+    assert [r.date.get() for r in page.sets] == ["2026-11-08", "2026-11-02", "2026-11-01"]
+
+
+def test_deleting_the_last_set_goes_back_to_the_empty_page(win):
+    page = edit_sets(win, (1, "curl", 70, {}))
+    page.sets[0].drop.invoke()
+    page.sets[0].drop.invoke()
+    assert "No sets" in page.words.cget("text") and shown(page.words) and not usable(page.edit)
+
+
+def test_a_long_list_of_sets_shows_the_newest_and_then_more(win):
+    page = edit_sets(win, *((1 + n % 28, "curl", 70, {}) for n in range(25)))
+    assert len(page.sets) == 20 and shown(page.older)
+    page.older.invoke()
+    assert len(page.sets) == 25 and not shown(page.older)
+
+
+def test_the_list_belongs_to_the_person_who_is_chosen(win):
+    page = edit_sets(win, (1, "curl", 70, {}))
+    win.pick_person("Sam")
+    assert not page.sets and "No sets" in page.words.cget("text")
+
+
 def test_the_dark_chart_is_dark():
     from test_chart import CURLS, saved
 
