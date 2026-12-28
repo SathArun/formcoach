@@ -39,10 +39,10 @@ def suggest(name):
 
 
 def ask(found, person, say):
-    """Ask for the exercise of every video before the slow part starts. Returns [(video, exercise)]."""
+    """Ask for the exercise of every video before the slow part starts. Returns [(video, exercise, weight)]."""
     names = list(EXERCISES)
     say(f"{len(found)} video{'s' if len(found) > 1 else ''} found. Which exercise is each one? Type a name or number, "
-        "or s to skip.")
+        "or s to skip. Then give the weight in kg: for dumbbells, the weight of one.")
     say("  " + "  ".join(f"{n} {name}" for n, name in enumerate(names, 1)))
     out = []
     for video in found:
@@ -50,8 +50,18 @@ def ask(found, person, say):
         note = (f" (already scored as {done}; Enter = skip)" if done else f" (Enter = {hint})" if hint else "")
         exercise = _answer(f"{video.name}{note}: ", None if done else hint, bool(done), say)
         if exercise:
-            out.append((video, exercise))
+            out.append((video, exercise, _weight("  Weight in kg (Enter = leave out): ", say)))
     return out
+
+
+def _weight(question, say):
+    while True:
+        try:
+            return history.kilos(input(question))
+        except EOFError:
+            return None
+        except FormCoachError as e:
+            say(str(e))
 
 
 def _answer(question, default, may_skip, say):
@@ -78,12 +88,12 @@ def check(jobs, view, say):
     """Look at every camera angle while the person is still here to correct an answer."""
     say("\nChecking the camera angles...")
     good, problems = [], []
-    for video, exercise in jobs:
+    for video, exercise, weight in jobs:
         while exercise:
             try:
                 for note in view(video, exercise):
                     say(f"{video.name}: {note}")
-                good.append((video, exercise))
+                good.append((video, exercise, weight))
                 break
             except WrongView as e:
                 say(f"{video.name}: {e}")
@@ -96,12 +106,12 @@ def check(jobs, view, say):
 
 
 def score_all(jobs, score, say):
-    """Score each (video, exercise). A problem with one video does not stop the others."""
+    """Score each (video, exercise, weight). A problem with one video does not stop the others."""
     results, problems = [], []
-    for n, (video, exercise) in enumerate(jobs, 1):
+    for n, (video, exercise, weight) in enumerate(jobs, 1):
         say(f"\n[{n}/{len(jobs)}] {video.name} ({exercise})")
         try:
-            results.append((video.name, score(video, exercise)))
+            results.append((video.name, score(video, exercise, weight)))
         except (FormCoachError, OSError) as e:
             say(f"Not scored: {e}")
             problems.append((video.name, e))

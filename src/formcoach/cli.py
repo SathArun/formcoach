@@ -43,6 +43,8 @@ def parser():
     p.add_argument("video", type=Path)
     p.add_argument("--exercise", required=True, choices=list(EXERCISES))
     add_common(p)
+    p.add_argument("--weight", metavar="KG", help="the weight you lifted, saved with your progress (for dumbbells, "
+                   "always give the weight of one; 0 for body weight only)")
     p.add_argument("--start", type=float, metavar="SEC", help="ignore everything before this time")
     p.add_argument("--end", type=float, metavar="SEC", help="ignore everything after this time")
     p.add_argument("--json", type=Path, metavar="FILE", help="also save the numbers as JSON")
@@ -89,11 +91,13 @@ def show_progress(args):
 
 def remember(args, result):
     when = args.date or history.recorded(args.video)
+    weight = history.kilos(args.weight)
     before = history.previous(args.person, args.exercise, when)
     if before:
-        print(f"Your set before this one ({before['when'][:10]}) scored {before['score']:.0f}; this one scored "
-              f"{result.average:.0f}. Details: formcoach progress --exercise {args.exercise}")
-    history.save(result, args.video, when, args.person)
+        print(f"Your set before this one ({before['when'][:10]}) scored {before['score']:.0f}"
+              f"{history.with_weight(before.get('weight'))}; this one scored {result.average:.0f}"
+              f"{history.with_weight(weight)}. Details: formcoach progress --exercise {args.exercise}")
+    history.save(result, args.video, when, args.person, weight)
 
 
 def bench_angle(text):
@@ -144,8 +148,9 @@ def run_workout(args):
         return 0
     jobs, problems = workout.check(jobs, lambda video, exercise: precheck.check(video, probe(video), exercise), say)
 
-    def score(video, exercise):
-        return run(parser().parse_args([str(video.absolute()), "--exercise", exercise], argparse.Namespace(
+    def score(video, exercise, weight):
+        kg = [] if weight is None else ["--weight", f"{weight:g}"]
+        return run(parser().parse_args([str(video.absolute()), "--exercise", exercise, *kg], argparse.Namespace(
             **{**vars(args), "height": height, "checked": True})))
 
     results, failed = workout.score_all(jobs, score, say)
@@ -158,6 +163,7 @@ def run(args):
     if args.video.is_dir():
         raise FormCoachError(f"{args.video} is a folder. To score every video in it: formcoach workout FOLDER")
     limits = load_limits(args.limits)  # find mistakes before the slow part
+    weight = history.kilos(args.weight)
     info = probe(args.video)
     if args.cm_per_px is not None and not args.cm_per_px > 0:
         raise FormCoachError("--cm-per-px must be more than 0.")
@@ -196,7 +202,8 @@ def run(args):
     folder.mkdir(parents=True, exist_ok=True)
     if args.json:
         target = free_name(args.json)
-        target.write_text(json.dumps(as_dict(result), indent=2, ensure_ascii=False), encoding="utf-8")
+        numbers = {**as_dict(result), "weight_kg": weight}
+        target.write_text(json.dumps(numbers, indent=2, ensure_ascii=False), encoding="utf-8")
         say(f"Numbers saved: {target}")
     if not args.no_video:
         say("Drawing the video...")

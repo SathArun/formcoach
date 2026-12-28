@@ -54,6 +54,8 @@ def words(sets, exercise, limits=None):
         out["delta"], out["note"] = _day(last), "Score another set to see a trend."
         return out
     out["delta"] = f"{round(last['score']) - round(first['score']):+d} since {_day(first)}"
+    if history.heavier(first, last):
+        out["delta"] += f", {history.heavier(first, last)}"
     changed = [c for c in history.changes(first, last, (limits or load_limits())[exercise]) if c[3] != "about the same"]
     changed.sort(key=lambda c: -abs(points(c[1], c[0]) - points(c[2], c[0])))  # what moved the score most comes first
     lines = [f"{limit.name}: {limit.show(a)} to {limit.show(b)}, {word}" for limit, a, b, word in changed[:2]]

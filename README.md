@@ -53,6 +53,7 @@ Existing files are never overwritten.
 
 | Option | What it does |
 |---|---|
+| `--weight 12.5` | The weight you lifted in kg, saved with your progress. For dumbbells, always give the weight of one; 0 means body weight only |
 | `--start 10 --end 45` | Look only at this part of the video, in seconds |
 | `--no-video` | Do not make the coached video (faster) |
 | `--best-worst` | Also make a short clip with your best and worst rep side by side, at normal and half speed |
@@ -86,7 +87,7 @@ formcoach workout my_videos
 ```
 
 You are asked which exercise each video in the folder shows. If the file name gives a hint, press Enter to accept it. Type
-`s` to skip a video. Videos you have already scored are skipped if you press Enter, so you can add new ones to the same
+`s` to skip a video. You can also type the weight you lifted; Enter leaves it out. Videos you have already scored are skipped if you press Enter, so you can add new ones to the same
 folder. After the questions it runs on its own, and ends with one table for the workout, including where your form dropped in each set, and the check that cost you the
 most across your sets. A video that cannot be scored does not stop the others.
 
@@ -109,6 +110,9 @@ Changes too small for the tracking to tell apart are called "about the same". Sc
 old entry. Sets saved by version 0.2 or older used hard steps of 4 points; they are marked `*` and their scores are not
 compared with newer ones.
 
+Add `--weight 12.5` when you score a set and progress shows it too, so a lower score with a heavier weight is not mistaken
+for getting worse. The weight never changes the score. To add it later, score the same video again with `--weight`.
+
 For a picture to keep or share:
 
 ```
@@ -117,7 +121,7 @@ formcoach progress --chart progress.png
 
 It shows the scores over time and what changed most, one chart per exercise. It has no video names in it.
 
-Only numbers, dates and video names are saved, in `.formcoach/history.json` in your home folder. Your
+Only numbers (weights included), dates and video names are saved, in `.formcoach/history.json` in your home folder. Your
 height and bench angle are in `settings.json` next to it. Nothing is uploaded. Delete the folder to forget everything.
 
 ## Filming

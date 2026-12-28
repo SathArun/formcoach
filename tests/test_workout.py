@@ -22,10 +22,13 @@ def gym(tmp_path, monkeypatch, capsys):
             moves[name] = small(getattr(synth, move)(2, **kw))
             make_clip(folder / name, len(moves[name]), audio=False, shift=len(moves))
 
-        def __call__(self, *answers, options=("--height", "165", "--no-video")):
-            left, asked = list(answers), []
+        def __call__(self, *answers, options=("--height", "165", "--no-video"), weights=None):
+            """`weights` are the answers to the weight questions; None leaves them all empty."""
+            left, asked, heavy = list(answers), [], None if weights is None else list(weights)
 
             def reply(question=""):
+                if "Weight" in question:
+                    return "" if heavy is None else heavy.pop(0)
                 asked.append(question)
                 if not left:
                     raise EOFError

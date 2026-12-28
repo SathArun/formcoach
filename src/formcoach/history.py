@@ -19,6 +19,20 @@ from .scoring import SCORING, grade, load_limits
 SAME = {"deg": 3, "cm": 1, "s": 0.1}
 
 
+def kilos(text):
+    """A weight as typed, in kg. None if nothing was typed."""
+    text = (text or "").lower().replace("kg", "").strip()
+    if not text:
+        return None
+    try:
+        weight = float(text.replace(",", "."))
+    except ValueError:
+        weight = -1
+    if not 0 <= weight <= 500:
+        raise FormCoachError("The weight must be a number of kilograms between 0 and 500, for example 12.5.")
+    return weight
+
+
 def home():
     return Path(os.environ.get("FORMCOACH_HOME") or Path.home() / ".formcoach")
 
@@ -79,16 +93,21 @@ def scored_as(video, person):
     return next((exercise for exercise, i in ids.items() if i in known), None)
 
 
-def save(result, video, when, person):
+def save(result, video, when, person, weight=None):
+    """Remember this set. Without a weight, one saved earlier for the same video is kept."""
     values = {}
     for key in result.limits:
         known = [r.values[key] for r in result.reps if r.values[key] is not None]
         if known:
             values[key] = round(float(np.mean(known)), 3)
-    entry = {"id": _fingerprints(video, person)[result.exercise], "when": when.isoformat(timespec="seconds"),
+    before, this = load(), _fingerprints(video, person)[result.exercise]
+    if weight is None:
+        weight = next((s.get("weight") for s in before if s["id"] == this), None)
+    entry = {"id": this, "when": when.isoformat(timespec="seconds"),
              "person": person, "exercise": result.exercise, "video": Path(video).name, "reps": len(result.reps),
-             "score": round(result.average, 1), "scoring": SCORING, "values": values}
-    sets = [s for s in load() if s["id"] != entry["id"]] + [entry]
+             "weight": weight, "score": round(result.average, 1), "scoring": SCORING,
+             "values": values}
+    sets = [s for s in before if s["id"] != this] + [entry]
     write_json(path(), {"version": 1, "sets": sets})
 
 
@@ -104,6 +123,16 @@ def previous(person, exercise, when):
     return older[-1] if older else None
 
 
+def with_weight(weight):
+    return "" if weight is None else f" with {weight:g} kg"
+
+
+def heavier(first, last):
+    """How the weight changed, or "" if it did not or is not known for both sets."""
+    a, b = first.get("weight"), last.get("weight")
+    return "" if a is None or b is None or a == b else f"{a:g} kg to {b:g} kg"
+
+
 def report(person, exercise=None, limits=None):
     limits = limits or load_limits()
     sets = [s for s in load() if s["person"] == person and exercise in (None, s["exercise"])]
@@ -113,13 +142,17 @@ def report(person, exercise=None, limits=None):
     blocks = []
     for name in dict.fromkeys(s["exercise"] for s in sets):
         mine = [s for s in sets if s["exercise"] == name]
+        wide = 9 if any(s.get("weight") is not None for s in mine) else 0
+        kg = lambda s: "-" if s.get("weight") is None else f"{s['weight']:g} kg"
         lines = [f"{EXERCISES[name].title}: {len(mine)} set{'s' if len(mine) > 1 else ''}", "",
-                 f"{'Date':<12}{'Score':<8}{'Reps':<6}Video"]
+                 f"{'Date':<12}{'Score':<8}{'Reps':<6}{'Weight'[:wide]:<{wide}}Video"]
         shown = lambda s: f"{s['score']:.0f}{'*' if is_older(s) else ''}"
-        lines += [f"{s['when'][:10]:<12}{shown(s):<8}{s['reps']:<6}{s['video']}" for s in mine]
+        lines += [f"{s['when'][:10]:<12}{shown(s):<8}{s['reps']:<6}{kg(s)[:wide]:<{wide}}{s['video']}" for s in mine]
         if any(map(is_older, mine)):
             lines += ["* From an older scoring method: do not compare this score with the others. Score the video "
                       "again to update it."]
+        if heavier(mine[0], mine[-1]):
+            lines += ["", f"Weight from the first set to the latest: {heavier(mine[0], mine[-1])}."]
         lines += ["", *(_changes(mine[0], mine[-1], limits[name]) if len(mine) > 1
                         else ["Score another set to see what changed."])]
         blocks.append("\n".join(lines))
