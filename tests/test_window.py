@@ -125,7 +125,7 @@ def test_an_outcome_collects_what_the_command_says(tmp_path):
 
 def test_advice_about_options_is_put_in_the_words_of_the_window():
     out = Outcome()
-    out.hear("report", "Note: I did not score your back. Add --bench with the backrest's lean in degrees to include it.")
+    out.hear("report", "Note: I did not score your back. Add --bench with the backrest's lean in degrees.")
     out.hear("status", "Error: I saw nobody. Check --exercise, and film from the side.")
     assert out.problem == "I saw nobody. Check the exercise, and film from the side."
     assert "Fill in the backrest's lean" in out.report[0]
