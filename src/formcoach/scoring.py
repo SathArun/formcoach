@@ -88,8 +88,9 @@ def grade(value, limit):
 
 
 def score_reps(body, exercise, reps, cm_per_px, limits, bench=None):
-    measure = {"curl": _curl, "row": _row, "pushup": _pushup, "rdl": _rdl, "triceps": _triceps,
-               "curl-front": _curl_front, "press": lambda *a: _press(*a, bench)}[exercise]
+    measure = {"curl": _curl, "row": _row, "rdl": _rdl, "triceps": _triceps, "curl-front": _curl_front,
+               "pushup": lambda rec, rep, *a: _pushup(rec, rep, *a, rep is reps[0]),
+               "press": lambda *a: _press(*a, bench)}[exercise]
     for rep in reps:
         measure(_Rec(rep, body, cm_per_px), rep, body, cm_per_px)
         rep.grades = {key: grade(rep.values.get(key), limit) for key, limit in limits.items()}
@@ -108,14 +109,14 @@ class _Rec:
         self.rep.values[key] = None if value is None or np.isnan(value) else float(value)
         self.rep.ready[key] = int(frame)
 
-    def worst(self, key, series, biggest=True):
-        """A value that can only get worse during the rep."""
-        series = np.asarray(series, float)
+    def worst(self, key, series, biggest=True, skip=0):
+        """A value that can only get worse during the rep. It is unknown for the first `skip` frames."""
+        series = np.asarray(series, float)[skip:]
         if len(series) >= 5 and not np.isnan(series).any():
             series = savgol_filter(series, 5, 1)
         run = (np.fmax if biggest else np.fmin).accumulate(series)
         run = np.maximum(0, run)  # smoothing can dip just below zero
-        self.rep.live[key] = run
+        self.rep.live[key] = np.r_[np.full(skip, np.nan), run]
         self.at(key, run[-1], self.rep.end)
 
     def drift(self, key, series):
@@ -170,14 +171,24 @@ def _row(rec, rep, body, cm):
     rec.at("lowering", rep.phases["lowering"], rep.end)
 
 
-def _pushup(rec, rep, body, cm):
+def _settling(rep, body):
+    """Frames at the start of the first push-up before the hips come into line.
+
+    Only the first half of the lowering can count as settling, and later reps never do.
+    """
+    straight = body.angles["body"][rep.start : (rep.start + rep.turn_in) // 2 + 1]
+    return 0 if np.isnan(straight).all() else int(np.nanargmax(straight))
+
+
+def _pushup(rec, rep, body, cm, first):
     a, p = body.angles, body.points[rec.during]
     rec.at("depth", np.nanmin(a["elbow"][rec.during]), rep.turn_out)
     rec.straightest("lockout", a["elbow"])
-    rec.worst("body", a["body"][rec.during], biggest=False)
+    skip = _settling(rep, body) if first else 0
+    rec.worst("body", a["body"][rec.during], biggest=False, skip=skip)
     line, hip = p[:, ANKLE] - p[:, SHOULDER], p[:, HIP] - p[:, SHOULDER]
     off = np.abs(line[:, 0] * hip[:, 1] - line[:, 1] * hip[:, 0]) / np.linalg.norm(line, axis=1)
-    rec.worst("hips", off * cm)
+    rec.worst("hips", off * cm, skip=skip)
     rec.worst("head", a["head"][rec.during], biggest=False)
     rec.at("lowering", rep.phases["lowering"], rep.turn_in)
 

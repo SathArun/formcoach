@@ -116,7 +116,8 @@ class Overlay:
                 out[key] = (rep.values[key], rep.grades[key])
             elif key in rep.live:
                 value = float(rep.live[key][i - rep.start])
-                out[key] = (value, grade(value, limit))
+                if not np.isnan(value):
+                    out[key] = (value, grade(value, limit))
         return out
 
     def cue(self, k, i):

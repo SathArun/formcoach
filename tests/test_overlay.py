@@ -74,3 +74,14 @@ def test_a_shoulder_that_drops_does_not_show_a_negative_rise():
     marks[:, 11:13, 1] += 5 * (marks[:, 15:16, 1].max() - marks[:, 15:16, 1]) / 300
     result = analyze(marks, 30, 720, 1280, "curl", 165)
     assert all((r.live["shoulder"] >= 0).all() for r in result.reps)
+
+
+def test_hips_are_not_judged_on_screen_while_settling_into_the_first_pushup():
+    marks = synth.pushup(3)
+    marks[:42, 23:25, 1] -= np.r_[np.full(30, 60), np.linspace(60, 0, 12)][:, None]
+    result = analyze(marks, 30, 1280, 720, "pushup", 165)
+    overlay, rep = Overlay(result), result.reps[0]
+    assert "hips" not in overlay.known(rep, rep.start)
+    assert "hips" in overlay.known(rep, rep.turn)
+    assert "hips" in overlay.known(result.reps[1], result.reps[1].start)
+    assert overlay.draw(np.zeros((720, 1280, 3), np.uint8), rep.start).any()

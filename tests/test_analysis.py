@@ -174,3 +174,35 @@ def test_putting_the_weight_down_does_not_spoil_the_last_rep():
     last = run("row", np.concatenate([marks, down]), cm_per_px=synth.CM_PER_PX).reps[-1]
     assert last.cut_end and last.values["lowering"] is None
     assert last.grades["hips"] == 0 and last.values["hips"] < 6
+
+
+def hips_off(marks, first, cm):
+    """Push the hips up (negative cm) or down, frame by frame from `first`."""
+    out = marks.copy()
+    out[first : first + len(cm), 23:25, 1] += np.asarray(cm)[:, None] / synth.CM_PER_PX
+    return out
+
+
+def test_settling_into_the_first_pushup_costs_nothing():
+    clean = synth.pushup(4)
+    marks = hips_off(clean, 0, np.r_[np.full(30, -12), np.linspace(-12, 0, 12)])  # in line by a third of the way down
+    want, got = (run("pushup", m, cm_per_px=synth.CM_PER_PX) for m in (clean, marks))
+    assert [r.score for r in got.reps] == [r.score for r in want.reps]
+
+
+def test_hips_that_never_line_up_still_cost_points_in_the_first_pushup():
+    rep = run("pushup", synth.pushup(4, sag=6), cm_per_px=synth.CM_PER_PX).reps[0]
+    assert rep.grades["hips"] == 1
+
+
+def test_hips_that_drop_on_the_way_up_still_cost_points_in_the_first_pushup():
+    marks = hips_off(synth.pushup(4), 74, 10 * np.sin(np.linspace(0, np.pi, 16)))
+    rep = run("pushup", marks, cm_per_px=synth.CM_PER_PX).reps[0]
+    assert rep.grades["hips"] == 2
+
+
+def test_hips_out_of_line_at_the_start_of_a_later_pushup_still_cost_points():
+    clean = synth.pushup(4)
+    second = run("pushup", clean, cm_per_px=synth.CM_PER_PX).reps[1].start
+    marks = hips_off(clean, second - 6, np.r_[np.full(8, -12), np.linspace(-12, 0, 10)])
+    assert run("pushup", marks, cm_per_px=synth.CM_PER_PX).reps[1].grades["hips"] == 2

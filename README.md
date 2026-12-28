@@ -39,7 +39,7 @@ The first run downloads MediaPipe's heavy pose model (about 30 MB). After that i
 formcoach my_set.mp4 --exercise curl --height 165
 ```
 
-`--height` is your height in centimeters.
+`--height` is your height in centimeters. It is remembered, so you only need it the first time.
 
 You get a table of every rep, what to fix first, and `my_set_coached.mp4` next to your video with the original sound.
 Existing files are never overwritten.
@@ -52,10 +52,10 @@ Existing files are never overwritten.
 | `--out FOLDER` | Save the video somewhere else |
 | `--limits my.toml` | Use your own scoring limits |
 | `--cm-per-px 0.2` | Set the scale yourself |
-| `--bench 15` | Seated press: how far the backrest leans back from upright, in degrees. Needed to score your back on the pad |
-| `--person Sam` | Keep someone else's progress apart from yours |
+| `--bench 15` | Seated press: how far the backrest leans back from upright, in degrees. Needed to score your back on the pad. Remembered for next time; `--bench off` forgets it |
+| `--person Sam` | Keep someone else's progress, height and bench angle apart from yours |
 | `--date 2026-12-28` | When the set was done, if the video does not say |
-| `--no-history` | Do not save this set for progress |
+| `--no-history` | Do not save anything: no progress, height or bench angle |
 | `--workers 4` | Processes to use; fewer needs less memory |
 
 ## Progress
@@ -71,8 +71,8 @@ You get every set with its date and score, and which checks got better or worse 
 Changes too small for the tracking to tell apart are called "about the same". Scoring the same video again replaces its
 old entry.
 
-Only numbers, dates and video names are saved, in `.formcoach/history.json` in your home folder. Nothing is uploaded.
-Delete that file to forget everything.
+Only numbers, dates and video names are saved, in `.formcoach/history.json` in your home folder. Your
+height and bench angle are in `settings.json` next to it. Nothing is uploaded. Delete the folder to forget everything.
 
 ## Filming
 
@@ -103,7 +103,8 @@ lowering = { good = 2.0, bad = 1.2 }
 - Centimeters come from your height and average body proportions. Expect them to be off by about 5%, or
   10% for seated exercises.
 - In rows, the tracker can overstate how much your hips move.
-- If you are still settling into position, the first push-up can score lower than it should.
+- In the first push-up, your hips and body line are not judged until you have settled into position (at most the first
+  half of the lowering).
 - A front view cannot show swinging or elbows drifting forward, so do not compare `curl-front` scores with `curl`.
 - For seated press and triceps, a rep that is only partly in the video is left out.
 - Front and clearly angled views are refused for side-view exercises. Slightly turned views may not be.

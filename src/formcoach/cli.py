@@ -8,7 +8,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import FormCoachError, __version__, history, tracking
+from . import FormCoachError, __version__, history, settings, tracking
 from .analysis import analyze
 from .exercises import EXERCISES
 from .report import as_dict, as_text
@@ -22,7 +22,8 @@ def parser():
                                 epilog="See how you change over time: formcoach progress")
     p.add_argument("video", type=Path)
     p.add_argument("--exercise", required=True, choices=list(EXERCISES))
-    p.add_argument("--height", required=True, type=float, metavar="CM", help="your height in centimeters")
+    p.add_argument("--height", type=float, metavar="CM", help="your height in centimeters (needed the first time, "
+                   "then remembered)")
     p.add_argument("--start", type=float, metavar="SEC", help="ignore everything before this time")
     p.add_argument("--end", type=float, metavar="SEC", help="ignore everything after this time")
     p.add_argument("--out", type=Path, metavar="FOLDER", help="where to save (default: next to the video)")
@@ -30,14 +31,15 @@ def parser():
     p.add_argument("--json", type=Path, metavar="FILE", help="also save the numbers as JSON")
     p.add_argument("--no-video", action="store_true", help="print the scores only")
     p.add_argument("--cm-per-px", type=float, metavar="N", help="set the scale yourself")
-    p.add_argument("--bench", type=float, metavar="DEG", help="seated press: how far the backrest leans back "
-                   "from upright, in degrees")
+    p.add_argument("--bench", metavar="DEG", help="seated press: how far the backrest leans back from upright, "
+                   "in degrees (then remembered; 'off' forgets it)")
     p.add_argument("--workers", type=int, default=max(1, min(8, (os.cpu_count() or 2) // 2)),
                    help="processes to use (default: %(default)s)")
     p.add_argument("--person", default="me", metavar="NAME", help="whose progress this counts for (default: me)")
     p.add_argument("--date", type=dt.datetime.fromisoformat, metavar="YYYY-MM-DD",
                    help="when the set was done (default: read from the video)")
-    p.add_argument("--no-history", action="store_true", help="do not save the numbers for progress tracking")
+    p.add_argument("--no-history", action="store_true",
+                   help="do not save anything: no progress, height or bench angle")
     p.add_argument("--version", action="version", version=__version__)
     return p
 
@@ -63,24 +65,55 @@ def remember(args, result):
     history.save(result, args.video, when, args.person)
 
 
+def bench_angle(text):
+    """Degrees from --bench. None if it was not given or is 'off'."""
+    if text is None or text.lower() == "off":
+        return None
+    try:
+        angle = float(text)
+    except ValueError:
+        angle = -1
+    if not 0 <= angle <= 60:
+        raise FormCoachError("--bench must be between 0 (upright) and 60 degrees, or 'off'.")
+    return angle
+
+
+def fill_in(args, bench, say):
+    """Height and bench angle: from the command, else as remembered for this person."""
+    height, ask_bench = args.height, args.exercise == "press" and args.bench is None
+    saved = settings.load(args.person) if height is None or ask_bench else {}
+    if height is None:
+        height = saved.get("height")
+        if height is None:
+            who = "" if args.person == "me" else f" for {args.person}"
+            raise FormCoachError(f"I do not know the height{who} yet. Add --height with the height in centimeters, "
+                                 "for example --height 165. It is remembered after that.")
+        say(f"Using the saved height, {height:g} cm. Change it with --height.")
+    if ask_bench and "bench" in saved:
+        bench = saved["bench"]
+        say(f"Using the saved bench angle, {bench:g}°. If this bench is different, add --bench with its angle, "
+            "or --bench off.")
+    return height, bench
+
+
 def run(args):
     limits = load_limits(args.limits)  # find mistakes before the slow part
     info = probe(args.video)
     if args.cm_per_px is not None and not args.cm_per_px > 0:
         raise FormCoachError("--cm-per-px must be more than 0.")
-    if args.bench is not None and not 0 <= args.bench <= 60:
-        raise FormCoachError("--bench must be between 0 (upright) and 60 degrees.")
+    bench = bench_angle(args.bench)
     first = int((args.start or 0) * info.fps)
     last = info.frames if args.end is None else int(args.end * info.fps)
     if not 0 <= first < min(last, info.frames):
         raise FormCoachError(f"--start and --end must be inside the video (0 to {info.frames / info.fps:.1f} s).")
     say = lambda text: print(text, file=sys.stderr, flush=True)
+    height, bench = fill_in(args, bench, say)
     say(f"Tracking {info.frames} frames...")
     began = time.time()
     marks = tracking.track(args.video, workers=max(1, args.workers))
     window = (first, last) if args.start is not None or args.end is not None else None
-    result = analyze(marks, info.fps, info.width, info.height, args.exercise, args.height, args.cm_per_px, window,
-                     limits, args.bench)
+    result = analyze(marks, info.fps, info.width, info.height, args.exercise, height, args.cm_per_px, window,
+                     limits, bench)
     if shaking(args.video, result.first, result.last, result.person_box) > 0.02:
         result.warnings.append("The camera moved during the set, so speeds and centimeters are less reliable.")
     print(as_text(result))
@@ -89,6 +122,14 @@ def run(args):
             remember(args, result)
         except (FormCoachError, OSError) as e:  # never lose a finished result over this
             say(f"Note: progress was not saved. {e}")
+        given = {} if args.height is None else {"height": height}
+        if args.exercise == "press" and args.bench is not None:
+            given["bench"] = bench
+        try:
+            if given:
+                settings.save(args.person, **given)
+        except (FormCoachError, OSError) as e:
+            say(f"Note: your height and bench angle were not saved. {e}")
     folder = args.out or args.video.parent
     folder.mkdir(parents=True, exist_ok=True)
     if args.json:

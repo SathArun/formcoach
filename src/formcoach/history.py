@@ -19,8 +19,20 @@ from .scoring import grade, load_limits
 SAME = {"deg": 3, "cm": 1, "s": 0.1}
 
 
+def home():
+    return Path(os.environ.get("FORMCOACH_HOME") or Path.home() / ".formcoach")
+
+
 def path():
-    return Path(os.environ.get("FORMCOACH_HOME") or Path.home() / ".formcoach") / "history.json"
+    return home() / "history.json"
+
+
+def write_json(target, data):
+    """Replace the file in one step, so a crash cannot leave half of it."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fresh = target.with_suffix(".new")
+    fresh.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+    fresh.replace(target)
 
 
 def load():
@@ -64,10 +76,7 @@ def save(result, video, when, person):
              "person": person, "exercise": result.exercise, "video": Path(video).name, "reps": len(result.reps),
              "score": round(result.average, 1), "values": values}
     sets = [s for s in load() if s["id"] != entry["id"]] + [entry]
-    path().parent.mkdir(parents=True, exist_ok=True)
-    fresh = path().with_suffix(".new")  # replace in one step, so a crash cannot leave half a file
-    fresh.write_text(json.dumps({"version": 1, "sets": sets}, indent=1, ensure_ascii=False), encoding="utf-8")
-    fresh.replace(path())
+    write_json(path(), {"version": 1, "sets": sets})
 
 
 def previous(person, exercise, when):
