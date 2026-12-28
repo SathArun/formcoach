@@ -1,0 +1,98 @@
+"""Score every video in a folder and sum up the workout."""
+
+import re
+from collections import defaultdict
+
+from . import FormCoachError, history
+from .exercises import EXERCISES
+from .report import fixes
+
+VIDEOS = {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm"}
+MADE_HERE = re.compile(r"_coached(_v\d+)?$")
+# Only ever a suggestion: the person confirms the exercise of every video.
+HINTS = {"curlfront": "curl-front", "frontcurl": "curl-front", "curl": "curl", "pushup": "pushup", "pressup": "pushup",
+         "tricep": "triceps", "rdl": "rdl", "romanian": "rdl", "press": "press", "row": "row"}
+OTHER = ("bench", "leg", "chest")  # exercises formcoach does not know, with a familiar word in the name
+
+
+def videos(folder):
+    if not folder.is_dir():
+        raise FormCoachError(f"This is not a folder: {folder}")
+    found = sorted((f for f in folder.iterdir() if f.is_file() and f.suffix.lower() in VIDEOS
+                    and not MADE_HERE.search(f.stem)), key=lambda f: f.name.lower())
+    if not found:
+        raise FormCoachError(f"No videos found in {folder}.")
+    return found
+
+
+def suggest(name):
+    """The exercise a file name seems to say, or None."""
+    letters = re.sub("[^a-z]", "", name.rsplit(".", 1)[0].lower())
+    if any(word in letters for word in OTHER):
+        return None
+    return next((exercise for word, exercise in HINTS.items() if word in letters), None)
+
+
+def ask(found, person, say):
+    """Ask for the exercise of every video before the slow part starts. Returns [(video, exercise)]."""
+    names = list(EXERCISES)
+    say(f"{len(found)} video{'s' if len(found) > 1 else ''} found. Which exercise is each one? Type a name or number, "
+        "or s to skip.")
+    say("  " + "  ".join(f"{n} {name}" for n, name in enumerate(names, 1)))
+    out = []
+    for video in found:
+        done, hint = history.scored_as(video, person), suggest(video.name)
+        note = (f" (already scored as {done}; Enter = skip)" if done else f" (Enter = {hint})" if hint else "")
+        while True:
+            try:
+                answer = input(f"{video.name}{note}: ").strip().lower()
+            except EOFError:
+                raise FormCoachError("I need to ask which exercise each video is. Run this in a terminal where you can "
+                                     "type.") from None
+            if not answer:
+                answer = "s" if done else hint
+            elif answer.isdecimal() and 1 <= int(answer) <= len(names):
+                answer = names[int(answer) - 1]
+            if answer == "s":
+                break
+            if answer in EXERCISES:
+                out.append((video, answer))
+                break
+            say(f"Please type one of: {', '.join(names)}, or s to skip.")
+    return out
+
+
+def score_all(jobs, score, say):
+    """Score each (video, exercise). A problem with one video does not stop the others."""
+    results, problems = [], []
+    for n, (video, exercise) in enumerate(jobs, 1):
+        say(f"\n[{n}/{len(jobs)}] {video.name} ({exercise})")
+        try:
+            results.append((video.name, score(video, exercise)))
+        except (FormCoachError, OSError) as e:
+            say(f"Not scored: {e}")
+            problems.append((video.name, e))
+    return results, problems
+
+
+def summary(results, problems):
+    lines = ["", "WORKOUT SUMMARY", ""]
+    if results:
+        wide = max(len(name) for name, _ in results) + 2
+        lines.append(f"{'Video':<{wide}}{'Exercise':<12}{'Reps':<6}{'Score':<7}Fix first")
+    lost, seen = defaultdict(float), defaultdict(int)
+    for name, result in results:
+        todo = fixes(result, most=len(result.limits))
+        lines.append(f"{name:<{wide}}{result.exercise:<12}{len(result.reps):<6}{result.average:<7.0f}"
+                     f"{todo[0].advice if todo else 'Nothing'}")
+        for fix in todo:
+            lost[fix.name] += fix.lost / len(result.reps)  # per rep, so a long set does not count more
+            seen[fix.name] += 1
+    shared = [name for name in lost if seen[name] > 1]
+    if shared:
+        worst = max(shared, key=lost.get)
+        lines += ["", f"Across the workout, work on this first: {worst}. "
+                      f"It cost points in {seen[worst]} of {len(results)} sets."]
+    if problems:
+        lines += ["", *(f"Not scored: {name}. {why}" for name, why in problems)]
+    return "\n".join(lines)

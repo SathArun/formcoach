@@ -8,39 +8,53 @@ import sys
 import time
 from pathlib import Path
 
-from . import FormCoachError, __version__, history, settings, tracking
-from .analysis import analyze
+from . import FormCoachError, __version__, history, settings, tracking, workout
+from .analysis import analyze, check_height
 from .exercises import EXERCISES
 from .report import as_dict, as_text
 from .scoring import load_limits
 from .video import free_name, probe, render, safe_stem, shaking
 
 
-def parser():
-    p = argparse.ArgumentParser(prog="formcoach", description="Score every rep of a side-view workout video. "
-                                "Everything runs on this computer; your video is not uploaded.",
-                                epilog="See how you change over time: formcoach progress")
-    p.add_argument("video", type=Path)
-    p.add_argument("--exercise", required=True, choices=list(EXERCISES))
+def add_common(p):
+    """Options for scoring one video and for scoring a folder."""
     p.add_argument("--height", type=float, metavar="CM", help="your height in centimeters (needed the first time, "
                    "then remembered)")
-    p.add_argument("--start", type=float, metavar="SEC", help="ignore everything before this time")
-    p.add_argument("--end", type=float, metavar="SEC", help="ignore everything after this time")
     p.add_argument("--out", type=Path, metavar="FOLDER", help="where to save (default: next to the video)")
     p.add_argument("--limits", type=Path, metavar="FILE", help="your own scoring limits (TOML)")
-    p.add_argument("--json", type=Path, metavar="FILE", help="also save the numbers as JSON")
     p.add_argument("--no-video", action="store_true", help="print the scores only")
-    p.add_argument("--cm-per-px", type=float, metavar="N", help="set the scale yourself")
     p.add_argument("--bench", metavar="DEG", help="seated press: how far the backrest leans back from upright, "
                    "in degrees (then remembered; 'off' forgets it)")
     p.add_argument("--workers", type=int, default=max(1, min(8, (os.cpu_count() or 2) // 2)),
                    help="processes to use (default: %(default)s)")
     p.add_argument("--person", default="me", metavar="NAME", help="whose progress this counts for (default: me)")
-    p.add_argument("--date", type=dt.datetime.fromisoformat, metavar="YYYY-MM-DD",
-                   help="when the set was done (default: read from the video)")
     p.add_argument("--no-history", action="store_true",
                    help="do not save anything: no progress, height or bench angle")
+
+
+def parser():
+    p = argparse.ArgumentParser(prog="formcoach", description="Score every rep of a side-view workout video. "
+                                "Everything runs on this computer; your video is not uploaded.",
+                                epilog="Score a whole folder: formcoach workout FOLDER. "
+                                "See how you change over time: formcoach progress")
+    p.add_argument("video", type=Path)
+    p.add_argument("--exercise", required=True, choices=list(EXERCISES))
+    add_common(p)
+    p.add_argument("--start", type=float, metavar="SEC", help="ignore everything before this time")
+    p.add_argument("--end", type=float, metavar="SEC", help="ignore everything after this time")
+    p.add_argument("--json", type=Path, metavar="FILE", help="also save the numbers as JSON")
+    p.add_argument("--cm-per-px", type=float, metavar="N", help="set the scale yourself")
+    p.add_argument("--date", type=dt.datetime.fromisoformat, metavar="YYYY-MM-DD",
+                   help="when the set was done (default: read from the video)")
     p.add_argument("--version", action="version", version=__version__)
+    return p
+
+
+def workout_parser():
+    p = argparse.ArgumentParser(prog="formcoach workout", description="Score every video in a folder. You are asked "
+                                "for the exercise of each one first; then it runs on its own.")
+    p.add_argument("folder", type=Path)
+    add_common(p)
     return p
 
 
@@ -78,7 +92,7 @@ def bench_angle(text):
     return angle
 
 
-def fill_in(args, bench, say):
+def fill_in(args, bench):
     """Height and bench angle: from the command, else as remembered for this person."""
     height, ask_bench = args.height, args.exercise == "press" and args.bench is None
     saved = settings.load(args.person) if height is None or ask_bench else {}
@@ -89,6 +103,7 @@ def fill_in(args, bench, say):
             raise FormCoachError(f"I do not know the height{who} yet. Add --height with the height in centimeters, "
                                  "for example --height 165. It is remembered after that.")
         say(f"Using the saved height, {height:g} cm. Change it with --height.")
+    check_height(height)
     if ask_bench and "bench" in saved:
         bench = saved["bench"]
         say(f"Using the saved bench angle, {bench:g}°. If this bench is different, add --bench with its angle, "
@@ -96,7 +111,34 @@ def fill_in(args, bench, say):
     return height, bench
 
 
+def say(text):
+    print(text, file=sys.stderr, flush=True)
+
+
+def run_workout(args):
+    load_limits(args.limits)  # find mistakes before asking anything
+    bench_angle(args.bench)
+    found = workout.videos(args.folder)
+    args.exercise = None
+    height, _ = fill_in(args, None)
+    jobs = workout.ask(found, args.person, say)
+    if not jobs:
+        say("Nothing to score.")
+        return 0
+
+    def score(video, exercise):
+        return run(parser().parse_args([str(video.absolute()), "--exercise", exercise], argparse.Namespace(
+            **{**vars(args), "height": height})))
+
+    results, problems = workout.score_all(jobs, score, say)
+    print(workout.summary(results, problems))
+    return 0 if results else 1
+
+
 def run(args):
+    """Score one video and return the result."""
+    if args.video.is_dir():
+        raise FormCoachError(f"{args.video} is a folder. To score every video in it: formcoach workout FOLDER")
     limits = load_limits(args.limits)  # find mistakes before the slow part
     info = probe(args.video)
     if args.cm_per_px is not None and not args.cm_per_px > 0:
@@ -106,8 +148,7 @@ def run(args):
     last = info.frames if args.end is None else int(args.end * info.fps)
     if not 0 <= first < min(last, info.frames):
         raise FormCoachError(f"--start and --end must be inside the video (0 to {info.frames / info.fps:.1f} s).")
-    say = lambda text: print(text, file=sys.stderr, flush=True)
-    height, bench = fill_in(args, bench, say)
+    height, bench = fill_in(args, bench)
     say(f"Tracking {info.frames} frames...")
     began = time.time()
     marks = tracking.track(args.video, workers=max(1, args.workers))
@@ -141,6 +182,7 @@ def run(args):
         target = folder / f"{safe_stem(args.video)}_coached.mp4"
         say(f"Video saved: {render(args.video, result, target, args.workers)}")
     say(f"Done in {time.time() - began:.0f} s.")
+    return result
 
 
 def main(argv=None):
@@ -148,14 +190,15 @@ def main(argv=None):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
     argv = sys.argv[1:] if argv is None else argv
-    work, args = (show_progress, progress_parser().parse_args(argv[1:])) if argv[:1] == ["progress"] else (
-        run, parser().parse_args(argv))
+    commands = {"progress": (show_progress, progress_parser), "workout": (run_workout, workout_parser)}
+    work, options = commands.get(argv[0] if argv else None, (run, parser))
+    args = options().parse_args(argv[1:] if work is not run else argv)
     try:
-        work(args)
+        code = work(args)
     except FormCoachError as e:
         print(f"Error: {e}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         print("Stopped.", file=sys.stderr)
         return 130
-    return 0
+    return code if isinstance(code, int) else 0

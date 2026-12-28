@@ -58,6 +58,20 @@ Existing files are never overwritten.
 | `--no-history` | Do not save anything: no progress, height or bench angle |
 | `--workers 4` | Processes to use; fewer needs less memory |
 
+## Score a whole workout
+
+```
+formcoach workout my_videos
+```
+
+You are asked which exercise each video in the folder shows. If the file name gives a hint, press Enter to accept it. Type
+`s` to skip a video. Videos you have already scored are skipped if you press Enter, so you can add new ones to the same
+folder. After the questions it runs on its own, and ends with one table for the workout and the check that cost you the
+most across your sets. A video that cannot be scored does not stop the others.
+
+`--height`, `--bench`, `--person`, `--out`, `--no-video`, `--limits`, `--no-history` and `--workers` work here too. A
+`--bench` angle counts for every seated press in the folder. Folders inside the folder are not searched.
+
 ## Progress
 
 Every set you score is remembered, so you can see what is changing:

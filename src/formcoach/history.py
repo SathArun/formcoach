@@ -56,14 +56,27 @@ def recorded(video):
     return dt.datetime.fromtimestamp(Path(video).stat().st_mtime).replace(microsecond=0)
 
 
-def _fingerprint(video, *more):
-    """The same video always gives the same id, even after renaming or moving it."""
+def _fingerprints(video, person):
+    """An id for each exercise. The same video always gives the same ones, even after renaming or moving it."""
     digest = hashlib.sha256()
     with open(video, "rb") as f:
         while block := f.read(1 << 20):
             digest.update(block)
-    digest.update("|".join(more).encode())
-    return digest.hexdigest()[:16]
+    ids = {}
+    for exercise in EXERCISES:
+        one = digest.copy()
+        one.update(f"{person}|{exercise}".encode())
+        ids[exercise] = one.hexdigest()[:16]
+    return ids
+
+
+def scored_as(video, person):
+    """The exercise this very video was last scored as for this person, or None."""
+    known = {s["id"]: s["exercise"] for s in load() if s["person"] == person}
+    if not known:
+        return None
+    ids = _fingerprints(video, person)
+    return next((exercise for exercise, i in ids.items() if i in known), None)
 
 
 def save(result, video, when, person):
@@ -72,7 +85,7 @@ def save(result, video, when, person):
         known = [r.values[key] for r in result.reps if r.values[key] is not None]
         if known:
             values[key] = round(float(np.mean(known)), 3)
-    entry = {"id": _fingerprint(video, person, result.exercise), "when": when.isoformat(timespec="seconds"),
+    entry = {"id": _fingerprints(video, person)[result.exercise], "when": when.isoformat(timespec="seconds"),
              "person": person, "exercise": result.exercise, "video": Path(video).name, "reps": len(result.reps),
              "score": round(result.average, 1), "scoring": SCORING, "values": values}
     sets = [s for s in load() if s["id"] != entry["id"]] + [entry]

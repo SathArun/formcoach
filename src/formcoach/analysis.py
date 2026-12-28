@@ -43,6 +43,11 @@ class Result:
         return float(np.mean([r.score for r in self.reps]))
 
 
+def check_height(height_cm):
+    if not 100 <= height_cm <= 230:
+        raise FormCoachError(f"The height must be in centimeters, between 100 and 230 (got {height_cm:g}).")
+
+
 def analyze(landmarks, fps, width, height, exercise, height_cm, cm_per_px=None, window=None, limits=None,
             bench=None):
     """Score one set. `landmarks` is (frames, 33, 4) in pixels with NaN where nobody was found.
@@ -52,8 +57,7 @@ def analyze(landmarks, fps, width, height, exercise, height_cm, cm_per_px=None, 
     """
     if exercise not in EXERCISES:
         raise FormCoachError(f"Unknown exercise '{exercise}'. Use one of: {', '.join(EXERCISES)}.")
-    if not 100 <= height_cm <= 230:
-        raise FormCoachError(f"The height must be in centimeters, between 100 and 230 (got {height_cm:g}).")
+    check_height(height_cm)
     if np.isnan(landmarks[:, 0, 0]).all():
         raise FormCoachError("I could not find a person in this video.")
     limits = dict((limits or load_limits())[exercise])
