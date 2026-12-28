@@ -4,7 +4,7 @@ Film a set with your phone. formcoach scores every rep out of 100, tells you the
 fix first, and draws it on the video. Everything runs on your computer. Your video is not uploaded, and no AI chat
 service is involved.
 
-> **Beta (0.4).** Tuned on one person's videos. The scores have not been compared with a qualified trainer's.
+> **Beta (0.5).** Tuned on one person's videos. The scores have not been compared with a qualified trainer's.
 > This is not medical advice: if something hurts, stop and see a professional.
 
 | `--exercise` | What it scores | Film from |
