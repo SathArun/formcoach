@@ -201,8 +201,9 @@ class ScorePage(Page):
         seen = label_of(self.win.seen.get(self.video))
         self.guess = seen or label_of(suggest(self.video.name))
         self.hint.configure(text=f"{'It looks like this' if seen else 'Is it this?'}: {self.guess}".replace("?:", "?")
-                            if self.guess else "Looking at the video...")
-        show(self.hint, bool(self.guess) or self.win.looking(self.video))
+                            if self.guess else "Looking at the video..." if self.win.looking(self.video) else
+                            "Not sure what this is. Is it in the list?")
+        show(self.hint, bool(self.guess) or self.win.looking(self.video) or self.video in self.win.seen)
 
     def accept(self):
         if self.guess:

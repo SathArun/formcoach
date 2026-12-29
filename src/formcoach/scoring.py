@@ -10,7 +10,7 @@ from scipy.signal import savgol_filter
 
 from . import FormCoachError
 from .exercises import both_elbows, over_hands
-from .pose import ANKLE, EAR, ELBOW, HEEL, HIP, SHOULDER, TOE, WRIST, angle, incline
+from .pose import ANKLE, EAR, ELBOW, HEEL, HIP, KNEE, SHOULDER, TOE, WRIST, angle, incline
 
 MOST = 8  # points a check can cost
 SCORING = 2  # raise this when scores stop being comparable with older ones
@@ -105,7 +105,8 @@ def score_reps(body, exercise, reps, cm_per_px, limits, bench=None):
     measure = {"curl": _curl, "row": _row, "rdl": _rdl, "triceps": _triceps, "curl-front": _curl_front,
                "pushup": lambda rec, rep, *a: _pushup(rec, rep, *a, rep is reps[0]),
                "press-angle": _press_angle, "press": lambda *a: _press(*a, bench),
-               "press-standing": _press_standing, "pullup": lambda *a: _pullup(*a, reps[0])}[exercise]
+               "press-standing": _press_standing, "pullup": lambda *a: _pullup(*a, reps[0]),
+               "squat-goblet": _squat_goblet, "row-incline": _row_incline, "press-incline": _press_incline}[exercise]
     for rep in reps:
         measure(_Rec(rep, body, cm_per_px), rep, body, cm_per_px)
         rep.grades = {key: grade(rep.values.get(key), limit) for key, limit in limits.items()}
@@ -280,6 +281,56 @@ def _triceps(rec, rep, body, cm):
     rec.moved("upper_arm", incline(body.points[:, SHOULDER], body.points[:, ELBOW]) - a["torso"])
     rec.moved("torso", a["torso"])
     rec.at("squeeze", rep.phases["squeeze"], min(rep.after, rep.end + int(0.3 * body.fps)))
+    rec.at("lowering", rep.phases["lowering"], rep.turn_in)
+
+
+def _squat_goblet(rec, rep, body, cm):
+    a, p = body.angles, body.points
+    thigh = 90 - np.abs(incline(p[:, KNEE], p[:, HIP]))  # above level; negative when the hip is below the knee
+    thigh = np.where(p[:, HIP, 1] > p[:, KNEE, 1], -np.abs(thigh), thigh)
+    rec.at("depth", max(0, np.nanmin(thigh[rec.during])), rep.turn_out)
+    rec.worst("chest", np.maximum(0, -a["torso"][rec.during]))
+    # Lifted heels are up at the bottom. A single picture can be 2 cm off, so compare middle values.
+    heel, few = -p[:, HEEL, 1] * cm, max(1, round(0.15 * body.fps))
+    low = np.nanmedian(heel[max(0, rep.turn_in - few) : rep.turn_out + few + 1])
+    rec.at("heels", max(0, low - np.nanmedian(heel[max(0, rep.start - few) : rep.start + few + 1])), rep.turn_out)
+    foot = np.nanmedian((p[rec.during, HEEL, 0] + p[rec.during, TOE, 0]) / 2)
+    rec.worst("midfoot", np.abs(body.hand[rec.during, 0] - foot) * cm)
+    rec.straightest("lockout", a["knee"])
+    rec.at("lowering", rep.phases["lowering"], rep.turn_in)
+
+
+def _row_incline(rec, rep, body, cm):
+    a, p = body.angles, body.points
+    rec.straightest("bottom", a["elbow"])
+    rec.at("top", np.nanmin(a["elbow"][rec.during]), rep.turn_out)
+    # How far the elbow comes up past the line from shoulder to hip, at right angles to it.
+    back, arm = p[:, HIP] - p[:, SHOULDER], p[:, ELBOW] - p[:, SHOULDER]
+    past = (back[:, 1] * arm[:, 0] - back[:, 0] * arm[:, 1]) / np.linalg.norm(back, axis=1)
+    rec.at("elbow", max(0, np.nanmax(past[rec.during]) * cm), rep.turn_out)
+    if rep.cut_end:  # the weights were dropped and the person got up
+        rec.at("chest", None, rep.end)
+    else:
+        rec.moved("chest", a["torso_mid"])
+    rec.at("squeeze", rep.phases["squeeze"], rep.turn_out)
+    rec.at("lowering", rep.phases["lowering"], rep.end)
+
+
+def _press_incline(rec, rep, body, cm):
+    a, p = body.angles, body.points
+    turn = slice(rep.turn_in, rep.turn_out + 1)
+    rec.straightest("lockout", a["elbow"])
+    # A weight in front of the wrist makes the forearm look far too short. Then the hand's place is a guess.
+    fore = np.linalg.norm(p[:, WRIST] - p[:, ELBOW], axis=1)
+    hidden = np.nanmedian(fore[turn]) < 0.6 * np.nanmedian(fore[rec.during])
+    low = max(0, np.nanmin((p[:, SHOULDER, 1] - p[:, WRIST, 1])[rec.during]) * cm)
+    rec.at("depth", None if hidden else low, rep.turn_out)
+    stack = np.abs(np.nanmedian((p[:, WRIST, 0] - p[:, SHOULDER, 0])[rep.end : rep.after + 1])) * cm
+    rec.at("stack", None if rep.cut_end else stack, min(rep.end + 1, rep.after))
+    tilt = np.nanmedian(np.abs(incline(p[:, ELBOW], p[:, WRIST]))[turn])
+    rec.at("forearm", None if hidden else tilt, rep.turn_out)
+    rec.drift("hips", -p[:, HIP, 1] * cm)
+    rec.moved("pad", a["torso_mid"])
     rec.at("lowering", rep.phases["lowering"], rep.turn_in)
 
 

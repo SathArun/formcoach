@@ -13,7 +13,7 @@ Prefer clicking to typing? formcoach also has a [window](#use-a-window). This is
 Want corrections while you lift? **[formcoach live](https://github.com/SathArun/formcoach-live)** runs in your phone's browser, counts your
 reps out loud and says when you lower too fast, stop short or swing: [open it on your phone](https://satharun.github.io/formcoach-live/).
 
-> **Beta (0.11).** Tuned on one person's videos and tried on a second person's. The scores have not been compared with a qualified trainer's.
+> **Beta (0.12).** Tuned on one person's videos and tried on a second person's. The scores have not been compared with a qualified trainer's.
 > This is not medical advice: if something hurts, stop and see a professional.
 
 | `--exercise` | What it scores | Film from |
@@ -28,6 +28,9 @@ reps out loud and says when you lower too fast, stop short or swing: [open it on
 | `press-standing` | Standing overhead press, barbell or dumbbells | side |
 | `pullup` | Pull-up or chin-up | front or back |
 | `triceps` | Seated overhead triceps extension | side |
+| `squat-goblet` | Goblet squat, one weight held at the chest | side |
+| `row-incline` | Chest-supported row, face down on an incline bench | side |
+| `press-incline` | Incline dumbbell press | side |
 
 ## Install
 
@@ -93,8 +96,8 @@ The window follows the light or dark mode of your computer and has four pages, w
 - **Best and worst rep.** On both pages, tick the box to also get a short clip with your best and worst rep side by side. It is
   saved next to your video. After scoring one set, the **Best and worst** button plays it.
 - **Suggestions.** On both pages formcoach looks at the video for a few seconds and suggests the exercise. Click the suggestion to
-  accept it; nothing is picked for you. It says nothing when it is not sure. It got all 16 videos it was tried on right, 4 of
-  which were kept aside while it was built, but they show only two people, and most exercises only once. So do check it.
+  accept it; nothing is picked for you. It says nothing when it is not sure. It got all 24 videos it was tried on right, 4 of
+  which were kept aside while it was built, but they show only two people, and many exercises only once. So do check it.
 - **Progress.** Your scores over time, for all exercises or one, with a button to save the picture. **Correct sets** lists
   what is saved: change the date or the weight, or delete a set. If it was scored as the wrong exercise, delete it and score
   the video again.
@@ -192,8 +195,8 @@ lowering = { good = 2.0, bad = 1.2 }
 
 ## How steady the scores are
 
-The same file always gets the same score. To see how much the tracking alone moves a score, 12 real clips covering all ten
-exercises were tracked again as a compressed copy and with 16 pixels cut from the picture:
+The same file always gets the same score. To see how much the tracking alone moves a score, 12 real clips covering the
+first ten exercises in the table were tracked again as a compressed copy and with 16 pixels cut from the picture:
 
 | | Average change | 95% within | Largest |
 |---|---|---|---|
@@ -215,7 +218,10 @@ you vary from day to day.
 - `press-angle` cannot show your back on the pad or the weight over your shoulders, so do not compare it with `press`. It
   does tell you when one elbow locks out less than the other.
 - From the front or back, pull-ups show swinging from side to side only, not forward and back.
-- For pull-ups, seated press and triceps, a rep that is only partly in the video is left out.
+- For pull-ups, seated and incline press, triceps and goblet squats, a rep that is only partly in the video is left out.
+- The goblet squat, chest-supported row and incline press were tuned on one person's eight videos, and only one of those shows the row.
+- From the side, squats do not show your knees caving in, and the incline press does not show how far your elbows flare out. When
+  the dumbbell hides your wrist, forearms and depth are not scored for that rep.
 - Front and clearly angled views are refused for side-view exercises, usually within seconds. Slightly turned views may
   not be.
 

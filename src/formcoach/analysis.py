@@ -97,6 +97,10 @@ def _blind_spots(exercise, bench):
                 "this score with a side view."]
     if exercise == "pullup":
         return ["From the front or back I cannot see swinging forward and back, only from side to side."]
+    if exercise == "squat-goblet":
+        return ["From the side I cannot see your knees caving in."]
+    if exercise == "press-incline":
+        return ["From the side I cannot see how far your elbows flare out, and the weights partly hide your hands."]
     if exercise == "press-angle":
         return ["From this angle I cannot see your back on the pad or the weight over your shoulders. Do not compare "
                 "this score with a side view."]

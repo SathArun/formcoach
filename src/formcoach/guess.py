@@ -17,6 +17,7 @@ from .video import probe
 
 SAMPLES = 48  # with 24, a seated press showed its low position only once
 HALFWAY = 0.38  # shoulders wider than this, but not SIDE_ON yet, may be a side or an angled view
+EDGE = 0.15  # part of the video left out at both ends: walking in, picking up the weight, stopping the camera
 SOME = 3  # frames that must show a telling position
 
 
@@ -51,9 +52,24 @@ def _guess(marks):
     spread = lambda values: np.subtract(*np.percentile(values, [90, 10])) if len(values) else 0
     front = lambda frames: np.median(wide[frames]) > SIDE_ON
 
+    # Lying back on a sloped bench: the shoulders and the knees are on opposite sides of the hips.
+    back = (shoulders[:, 0] - hips[:, 0]) * (at(KNEE)[:, 0] - hips[:, 0]) < 0
+    sloped = (lean > 40) & (lean < 82) & (knee < 140) & back & (hand > -0.2)
+    if sloped.mean() > 0.4:
+        pressing = spread(elbow[sloped]) > 40 and spread(arm[sloped]) > 40  # else a fly, or a triceps extension
+        return "press-incline" if pressing and not front(sloped) else None
+
+    # Lying face down on one: straight like a plank, but the hands move and the body does not.
+    hip = angle(at(SHOULDER), at(HIP), at(KNEE))
+    prone = (lean > 35) & (lean < 82) & (hip > 145) & (knee > 140) & (hand < 0)
+    if prone.mean() > 0.4 and spread(at(WRIST)[prone, 1]) > 2 * spread(shoulders[prone, 1]):
+        return "row-incline" if spread(elbow[prone]) > 40 and not front(prone) else None
+
     lying = (lean > 55) & (thigh > 45) & (knee > 140) & (hand < 0)
     if lying.mean() > 0.4:
-        return "pushup" if spread(elbow[lying]) > 30 else None
+        # On the floor the hands stay and the body moves. Lying on a bench and rowing it is the other way round.
+        body, hands = spread(shoulders[lying, 1]), spread(at(WRIST)[lying, 1])
+        return "pushup" if spread(elbow[lying]) > 30 and body > hands else None
 
     upright = lean < 40
     raised = upright & (hand > 0.3)
@@ -85,6 +101,11 @@ def _guess(marks):
         hinges = np.percentile(elbow[over], 20) > 130 and (lean < 20).sum() >= SOME
         return "rdl" if hinges and np.median(knee[over]) > 120 else None
 
+    squatting = (knee < 120) & (thigh > 40) & (elbow < 100) & (lean < 60)  # with the weight held at the chest
+    if squatting.sum() >= SOME:
+        held = (squatting | standing) & (elbow < 110)
+        chest = -0.6 < np.median(hand[held]) < -0.05  # a bar on the back or shoulders is higher
+        return "squat-goblet" if chest and held.mean() > 0.5 and not front(held) else None
     if standing.mean() > 0.6 and bent.sum() >= SOME and straight.sum() >= SOME and np.median(arm[bent]) < 60:
         return "curl-front" if front(bent) else "curl"
     return None
@@ -95,7 +116,8 @@ def main(videos=None):
     for video in sys.argv[1:] if videos is None else videos:
         try:
             info = probe(Path(video))
-            exercise = guess(tracking.glimpse(Path(video), 0, info.frames, SAMPLES), info.width, info.height)
+            skip = int(EDGE * info.frames)
+            exercise = guess(tracking.glimpse(Path(video), skip, info.frames - skip, SAMPLES), info.width, info.height)
         except (FormCoachError, OSError, ValueError):  # scoring it will explain what is wrong
             exercise = None
         print(json.dumps([video, exercise]), flush=True)

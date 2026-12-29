@@ -84,3 +84,28 @@ lean     = { name = "No side lean", unit = "deg", good = 5, bad = 10, cue = "Sto
 shoulder = { name = "Shoulders stay down", unit = "cm", good = 2.5, bad = 4, cue = "Keep shoulders down, they rise {v}, aim under {good}" }
 squeeze  = { name = "Squeeze at top", unit = "s", good = 0.3, bad = 0.15, cue = "Hold the top, {v} now, aim for {good}+" }
 lowering = { name = "Lowering", unit = "s", good = 1.5, bad = 1.0, cue = "Lower slower, {v} down, aim for {good}+" }
+
+[squat-goblet]
+depth    = { name = "Depth (thigh level)", unit = "deg", good = 0, bad = 10, cue = "Squat deeper, thighs {v} above level" }
+chest    = { name = "Chest up", unit = "deg", good = 45, bad = 55, cue = "Keep your chest up, you lean {v}, aim under {good}" }
+heels    = { name = "Heels down", unit = "cm", good = 1.5, bad = 3, cue = "Keep heels down, they lift {v}, aim under {good}" }
+midfoot  = { name = "Weight close to you", unit = "cm", good = 15, bad = 22, cue = "Hold the weight closer, {v} off midfoot, aim under {good}" }
+lockout  = { name = "Stand fully tall", unit = "deg", good = 165, bad = 155, cue = "Stand up fully, knees {v}, aim for {good}+" }
+lowering = { name = "Lowering", unit = "s", good = 1.0, bad = 0.6, cue = "Lower slower, {v} down, aim for {good}+" }
+
+[row-incline]
+bottom   = { name = "Full stretch at bottom", unit = "deg", good = 155, bad = 140, cue = "Stretch fully at the bottom, {v}, aim for {good}+" }
+top      = { name = "Elbow bent at top", unit = "deg", good = 90, bad = 105, cue = "Pull higher, elbow {v}, aim for {good} or less" }
+elbow    = { name = "Elbows past your body", unit = "cm", good = 8, bad = 0, cue = "Pull elbows higher, {v} past your body, aim for {good}+" }
+chest    = { name = "Chest on the pad", unit = "deg", good = 10, bad = 18, cue = "Keep your chest on the pad, it moves {v}, aim under {good}" }
+squeeze  = { name = "Squeeze at top", unit = "s", good = 0.4, bad = 0.2, cue = "Hold the top, {v} now, aim for {good}+" }
+lowering = { name = "Lowering", unit = "s", good = 1.5, bad = 1.0, cue = "Lower slower, {v} down, aim for {good}+" }
+
+[press-incline]
+lockout  = { name = "Full lockout", unit = "deg", good = 160, bad = 150, cue = "Straighten your arms, elbow {v}, aim for {good}+" }
+depth    = { name = "Lowers to the chest", unit = "cm", good = 12, bad = 20, cue = "Go lower, hands stop {v} above shoulders, aim under {good}" }
+stack    = { name = "Stacked over shoulder", unit = "cm", good = 5, bad = 10, cue = "Finish over shoulders, {v} off, aim under {good}" }
+forearm  = { name = "Forearms vertical", unit = "deg", good = 15, bad = 25, cue = "Keep forearms vertical, {v} off, aim under {good}" }
+hips     = { name = "Hips stay down", unit = "cm", good = 2, bad = 4, cue = "Keep your hips down, they lift {v}, aim under {good}" }
+pad      = { name = "Back on the pad", unit = "deg", good = 10, bad = 16, cue = "Keep your back on the pad, it moves {v}, aim under {good}" }
+lowering = { name = "Lowering", unit = "s", good = 1.0, bad = 0.6, cue = "Lower slower, {v} down, aim for {good}+" }

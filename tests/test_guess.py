@@ -106,3 +106,42 @@ def test_the_command_answers_for_every_video_even_a_broken_one(tmp_path, monkeyp
     main([str(bad), str(good)])
     assert [json.loads(line) for line in capsys.readouterr().out.splitlines()] == [[str(bad), None],
                                                                                   [str(good), "curl"]]
+
+
+def test_standing_between_squats_with_bent_arms_is_not_a_curl():
+    marks = quick(synth.curl(5))
+    top = marks[np.argmin(marks[:, WRIST, 1])].copy()  # the arms stay bent
+    marks[:] = top
+    marks[:4] = quick(synth.curl(5))[:4]  # picking it up with straight arms
+    for n, frame in enumerate(marks[4:]):
+        down = np.radians((0, 0, 0, 0, 0, 0, 45, 85)[n % 8])  # most of the time standing, as in a real set
+        for side in (0, 1):
+            hip, knee = frame[HIP + side, :2].copy(), frame[KNEE + side, :2].copy()
+            far = np.linalg.norm(hip - knee)
+            moved = knee + far * np.array([-np.sin(down), -np.cos(down)]) - hip
+            for joint in (SHOULDER, ELBOW, WRIST, HIP):
+                frame[joint + side, :2] += moved
+    assert guess(marks, 1280, 1280) == "squat-goblet"
+
+
+def test_rowing_face_down_with_the_body_of_a_pushup_is_a_row():
+    marks = quick(synth.pushup(5))
+    first = marks[0].copy()
+    for frame in marks:
+        for side in (0, 1):
+            arm = [frame[joint + side, :2] - frame[SHOULDER + side, :2] for joint in (ELBOW, WRIST)]
+            for joint in range(33):
+                if joint % 2 == (SHOULDER + side) % 2:
+                    frame[joint] = first[joint]
+            for joint, way in zip((ELBOW, WRIST), arm):
+                frame[joint + side, :2] = first[SHOULDER + side, :2] + way
+    assert guess(marks, 1280, 1280) == "row-incline"
+
+
+def test_the_start_and_the_end_of_the_video_are_left_out(tmp_path, monkeypatch):
+    from test_video import make_clip
+
+    asked = []
+    monkeypatch.setattr(tracking, "glimpse", lambda path, *part: asked.append(part[:2]) or some(synth.curl(5), SAMPLES))
+    main([str(make_clip(tmp_path / "a.mp4", 60, audio=False))])
+    assert asked == [(9, 51)]

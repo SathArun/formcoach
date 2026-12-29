@@ -239,3 +239,61 @@ def pullup(reps=5, lift=0.9, pause=0.4, lower=1.8, rest=0.5, hang=170, top=55, s
                 marks[j + k, :2] = at
         out.append(marks)
     return np.array(out)
+
+
+def squat_goblet(reps=5, lower=1.8, pause=0.2, lift=0.9, rest=0.5, thigh=92, lean=28, stand=0, heels=0, ahead=0,
+                 fps=30, **kw):
+    """Squat facing left with the weight at the chest. `thigh` = degrees from upright at the bottom (90 = level).
+
+    `stand` = degrees the knees stay bent at the top, `heels` = cm they lift, `ahead` = cm the weight is pushed away.
+    """
+    out = []
+    for p in profile(reps, lower, pause, lift, rest, fps, **kw):
+        toe = np.array([370.0, 1150.0 + 0.036 * PX])
+        an = np.array([400.0, 1150.0]) - [0, heels / CM_PER_PX * p]
+        kn = an + d(-28 * p) * SHIN
+        hi = kn + d(stand + (thigh - stand) * p) * THIGH
+        sh = hi + d(-lean * p) * TORSO
+        wr = sh + [-60 - ahead / CM_PER_PX * p, 45]
+        ear = np.array([sh[0], sh[1] - (0.90 * PX - 0.036 * PX - SHIN - THIGH - TORSO)])
+        marks = frame(sh, two_link(sh, wr, 1), wr, hi, kn, an, ear, ear + [-25, 5])
+        marks[31:33, :2] = toe
+        out.append(marks)
+    return np.array(out)
+
+
+def row_incline(reps=5, lift=0.7, pause=0.6, lower=1.8, rest=0.6, bottom=168, reach=1, rise=0, fps=30, **kw):
+    """Row lying face down on a sloped bench, head to the left. `rise` = degrees the chest comes off the pad."""
+    out = []
+    for p in profile(reps, lift, pause, lower, rest, fps, **kw):
+        hi = np.array([420.0, 750.0])
+        kn = hi + d(130) * THIGH
+        an = kn + d(130) * SHIN
+        t = -62 + rise * p
+        sh = hi + d(t) * TORSO
+        up = 180 - 85 * p * reach
+        el = sh + d(up) * UPPER
+        wr = el + d(up + 180 - (bottom + (80 - bottom) * p * reach)) * FORE
+        ear = sh + d(t) * 60
+        out.append(frame(sh, el, wr, hi, kn, an, ear, ear + [-20, 15]))
+    return np.array(out)
+
+
+def press_incline(reps=5, lower=1.6, pause=0.2, lift=1.0, rest=0.8, bottom=125, short=0, ahead=0, tilt=0, arch=0,
+                  bridge=0, fps=30, **kw):
+    """Dumbbell press lying back on a sloped bench, facing left. The elbows also point sideways, so they look closer.
+
+    `bottom` = degrees the upper arm goes down, `short` = degrees the elbow stays bent, `ahead` = cm off the shoulder,
+    `bridge` = cm the hips lift.
+    """
+    out = []
+    for p in profile(reps, lower, pause, lift, rest, fps, **kw):
+        hi = np.array([330.0, 850.0 - bridge / CM_PER_PX * p])
+        kn = hi + d(-75) * THIGH
+        sh = hi + d(62 - arch * p) * TORSO
+        up = bottom * p
+        el = sh + [-0.3 * np.sin(np.radians(up)) * UPPER, -np.cos(np.radians(up)) * UPPER]
+        wr = el + d(-short * (1 - p) - tilt * p) * FORE - [ahead / CM_PER_PX * (1 - p), 0]
+        ear = sh + d(62) * 60
+        out.append(frame(sh, el, wr, hi, kn, kn + d(180) * SHIN, ear, ear + [-10, -20]))
+    return np.array(out)

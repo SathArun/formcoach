@@ -17,6 +17,9 @@ HINTS = {"pressangle": "press-angle", "anglepress": "press-angle", "angledpress"
          "militarypress": "press-standing", "pullup": "pullup", "chinup": "pullup",
          "curlfront": "curl-front", "frontcurl": "curl-front", "curl": "curl", "pushup": "pushup", "pressup": "pushup",
          "tricep": "triceps", "rdl": "rdl", "romanian": "rdl", "press": "press", "row": "row"}
+SURE = [(("goblet",), "squat-goblet"), (("incline", "row"), "row-incline"),
+        (("chest", "support", "row"), "row-incline"), (("incline", "press"), "press-incline"),
+        (("incline", "bench"), "press-incline")]  # names with all these words, looked at before OTHER
 OTHER = ("bench", "leg", "chest")  # exercises formcoach does not know, with a familiar word in the name
 
 
@@ -33,6 +36,9 @@ def videos(folder):
 def suggest(name):
     """The exercise a file name seems to say, or None."""
     letters = re.sub("[^a-z]", "", name.rsplit(".", 1)[0].lower())
+    for words, exercise in SURE:
+        if all(word in letters for word in words):
+            return exercise
     if any(word in letters for word in OTHER):
         return None
     return next((exercise for word, exercise in HINTS.items() if word in letters), None)

@@ -15,7 +15,8 @@ def some(marks, count=24):
 
 SETS = {"curl": synth.curl, "row": synth.row, "pushup": synth.pushup, "rdl": synth.rdl, "press": synth.press,
         "triceps": synth.triceps, "curl-front": synth.curl_front, "press-angle": synth.press_angle,
-        "press-standing": synth.press_standing, "pullup": synth.pullup}
+        "press-standing": synth.press_standing, "pullup": synth.pullup, "squat-goblet": synth.squat_goblet,
+        "row-incline": synth.row_incline, "press-incline": synth.press_incline}
 
 
 @pytest.mark.parametrize("exercise", SETS)

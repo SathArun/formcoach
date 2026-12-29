@@ -765,11 +765,14 @@ def test_what_the_video_shows_beats_the_file_name(win, tmp_path):
     assert CURL in win.score.hint.cget("text")
 
 
-def test_no_suggestion_when_nothing_is_recognised(win, tmp_path):
+def test_it_says_so_when_nothing_is_recognised(win, tmp_path):
     clip, = make(tmp_path, "IMG_1.mp4")
     win.score.pick(clip)
     sees(win, clip, None)
-    assert not shown(win.score.hint)
+    assert "Not sure" in win.score.hint.cget("text")
+    before = win.score.label.get()
+    win.score.hint.invoke()  # there is nothing to accept
+    assert win.score.label.get() == before
 
 
 def test_a_choice_already_made_is_left_alone(win, tmp_path):

@@ -32,6 +32,13 @@ LIMBS = {
     "pullup": {"hang": "arm", "top": "arm", "height": "upper", "swing": "torso", "squeeze": "fore", "lowering": "fore"},
     "triceps": {"stretch": "arm", "lockout": "arm", "upper_arm": "upper", "torso": "torso", "squeeze": "fore",
                 "lowering": "fore"},
+    "squat-goblet": {"depth": "leg", "chest": "torso", "heels": "leg", "midfoot": "fore", "lockout": "leg",
+                     "lowering": "leg"},
+    "row-incline": {"bottom": "arm", "top": "arm", "elbow": "upper", "chest": "torso", "squeeze": "upper",
+                    "lowering": "fore"},
+    "press-incline": {"lockout": "arm", "depth": "fore", "stack": "upper", "forearm": "fore", "hips": "torso",
+                      "pad": "torso",
+                      "lowering": "fore"},
     "curl-front": {"reach": "fore", "flare": "upper", "level": "fore", "lean": "torso", "shoulder": "torso",
                    "squeeze": "fore", "lowering": "fore"},
 }
@@ -61,6 +68,13 @@ ORDER = {
                "lowering": ["lowering", "swing", "hang"]},
     "triceps": {"lowering": ["lowering", "upper_arm", "stretch"], "turn": ["stretch", "upper_arm", "lowering"],
                 "lift": ["lockout", "upper_arm", "torso", "squeeze", "lowering"]},
+    "squat-goblet": {"lowering": ["lowering", "chest", "heels", "midfoot"], "turn": ["depth", "chest", "heels"],
+                     "lift": ["chest", "heels", "midfoot", "lockout", "depth"]},
+    "row-incline": {"lift": ["chest", "squeeze", "elbow"], "turn": ["squeeze", "elbow", "top"],
+                    "lowering": ["lowering", "bottom", "squeeze"]},
+    "press-incline": {"lowering": ["lowering", "pad", "forearm"],
+                      "turn": ["depth", "forearm", "hips", "pad", "lowering"],
+                      "lift": ["hips", "pad", "lockout", "stack"]},
     "curl-front": {"lift": ["flare", "level", "lean", "shoulder", "squeeze"], "turn": ["squeeze", "reach", "level"],
                    "lowering": ["lowering", "flare", "squeeze", "level"]},
 }
@@ -231,6 +245,23 @@ class Overlay:
             t = np.clip((162 - e) / (162 - 75), 0, 1)
             elbow = shoulder + up(180 - 100 * t) * s["upper"]
             wrist = elbow + up(180 - 5 * t) * s["fore"]
+        elif ex == "row-incline":
+            t = np.clip((162 - e) / (162 - 75), 0, 1)
+            elbow = shoulder + up(180 - 80 * t) * s["upper"]
+            wrist = elbow + up(180) * s["fore"]
+        elif ex == "squat-goblet":
+            t = np.clip((172 - angles["knee"][i]) / (172 - 75), 0, 1)
+            knee = ankle + up(-28 * t) * s["shin"]
+            hip = knee + up(90 * t) * s["thigh"]
+            shoulder = hip + up(-28 * t) * s["torso"]
+            elbow = shoulder + up(195 - 28 * t) * s["upper"]
+            wrist = elbow + up(-25 - 10 * t) * s["fore"]
+            head = shoulder + up(-12 * t - 5) * s["neck"]
+        elif ex == "press-incline":
+            t = np.clip(1 - self.r.height[i] / self.top, 0, 1)
+            out = up(-110 * t) * s["upper"]
+            elbow = shoulder + [out[0] * 0.35, out[1]]  # from the side the elbow points at the camera
+            wrist = elbow + up(0) * s["fore"]
         elif ex == "rdl":
             t = np.clip(-angles["torso"][i] / 60, 0, 1)
             knee = ankle + (start[KNEE] - ankle) / np.linalg.norm(start[KNEE] - ankle) * s["shin"]
@@ -443,7 +474,7 @@ class Overlay:
 
     def _header(self, x, right, y, i, k, rep, now, done):
         reps = self.r.reps
-        self._text(x, y + 14, self.move.title, 32, fit=TITLE_ROOM)
+        self._text(x, y + 14, self.move.short or self.move.title, 32, fit=TITLE_ROOM)
         if rep:
             self._text(right, y + 14, f"REP {k + 1}/{len(reps)}", 32, at="ra")
             total = self.live_score(now)

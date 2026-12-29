@@ -12,11 +12,12 @@ class Move:
     title: str
     lowers_first: bool = False  # the rep starts at the top, like a push-up
     film: str = "the side"  # where the camera should be
-    overhead: bool = False  # getting into position looks like part of a rep
+    overhead: bool = False  # getting the weight into position, or away, looks like part of a rep
     toward: tuple = (HIP, SHOULDER)  # from the first to the second landmark is the way the person faces
     least: float = 40  # degrees of movement that count as a rep
     follows: str = "Weight"  # what goes up and down
     hold: str = "Squeeze"  # what the pause at the top is called
+    short: str = ""  # for the video, where a long title gets too small to read
 
     @property
     def both_arms(self):
@@ -37,6 +38,11 @@ EXERCISES = {
     "pullup": Move("PULL-UP", film="the front or back", overhead=True, follows="Shoulder",
                    hold="Top hold"),
     "triceps": Move("TRICEPS EXTENSION", lowers_first=True, overhead=True, toward=(HIP, KNEE), hold="Top hold"),
+    "squat-goblet": Move("GOBLET SQUAT", lowers_first=True, overhead=True, toward=(HEEL, TOE), follows="Hip",
+                         hold="Top hold"),
+    "row-incline": Move("CHEST-SUPPORTED INCLINE ROW", short="INCLINE ROW"),
+    "press-incline": Move("INCLINE DUMBBELL PRESS", lowers_first=True, overhead=True, toward=(HIP, KNEE),
+                          hold="Top hold", short="INCLINE PRESS"),
 }
 
 
@@ -44,6 +50,8 @@ def bend(body, exercise):
     """An angle that is smallest at the turning point of every rep."""
     if exercise == "rdl":
         return 180 - np.abs(body.angles["torso"])
+    if exercise == "squat-goblet":
+        return body.angles["knee"]
     if exercise == "press-standing":  # the turning point is at the top, where the arm is straight
         return 180 - body.angles["elbow"]
     return both_elbows(body) if EXERCISES[exercise].both_arms else body.angles["elbow"]
@@ -85,6 +93,14 @@ def posture(body, exercise):
                 ok &= p[:, WRIST + 1, 1] < p[:, SHOULDER + 1, 1] + 0.35 * torso
             else:
                 ok &= (a["knee"] > 140) & (a["hip"] > 135)
+        elif exercise == "squat-goblet":  # the weight is held at the chest, so the elbows stay bent
+            ok = (lean < 65) & (a["elbow"] < 110) & above(HIP, ANKLE) & above(WRIST, HIP)
+        elif exercise == "row-incline":
+            ok = (lean > 25) & (lean < 100) & (a["hip"] > 130) & above(SHOULDER, WRIST) & above(SHOULDER, HIP)
+        elif exercise == "press-incline":  # lying back; at the bottom the hands can be a little below the shoulders
+            torso = np.linalg.norm(p[:, SHOULDER] - p[:, HIP], axis=1)
+            ok = (a["torso"] * np.sign(p[:, HIP, 0] - p[:, KNEE, 0]) > 25) & (lean < 85) & (a["knee"] < 150)
+            ok &= p[:, WRIST, 1] < p[:, SHOULDER, 1] + 0.35 * torso
         elif exercise == "rdl":
             ok = (lean < 115) & (a["knee"] > 100) & above(SHOULDER, WRIST) & above(HIP, ANKLE)
         else:
@@ -97,6 +113,8 @@ def height_signal(body, exercise, cm_per_px):
     """Height in cm of the weight, or of the shoulders above the planted hand for push-ups."""
     if exercise == "pushup":  # relative to the hand, so a moving phone does not matter
         return (body.points[:, WRIST, 1] - body.points[:, SHOULDER, 1]) * cm_per_px
+    if exercise == "squat-goblet":  # the hands can move against the chest, the hips tell the depth
+        return -body.points[:, HIP, 1] * cm_per_px
     if exercise == "pullup":  # relative to the hands on the bar, for the same reason
         return over_hands(body) * cm_per_px
     if EXERCISES[exercise].both_arms:
