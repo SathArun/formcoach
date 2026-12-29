@@ -11,7 +11,7 @@ Prefer clicking to typing? formcoach also has a [window](#use-a-window). This is
 ![The formcoach window after scoring a curl: 70 points, the score of every rep, and what to fix first](docs/window-score.png)
 
 Want corrections while you lift? **[formcoach live](https://github.com/SathArun/formcoach-live)** runs in your phone's browser, counts your
-reps out loud and says when you lower too fast, stop short or swing: [open it on your phone](https://satharun.github.io/formcoach-live/).
+reps out loud and says when you lower too fast, stop short, swing or don't squat deep enough: [open it on your phone](https://satharun.github.io/formcoach-live/).
 
 > **Beta (0.12).** Tuned on one person's videos and tried on a second person's. The scores have not been compared with a qualified trainer's.
 > This is not medical advice: if something hurts, stop and see a professional.
