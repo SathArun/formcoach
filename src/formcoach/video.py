@@ -1,11 +1,13 @@
 """Reading, checking and writing video files."""
 
 import re
+import shutil
 import subprocess
 import tempfile
 from concurrent.futures import ProcessPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 import cv2
@@ -13,6 +15,9 @@ import imageio_ffmpeg
 import numpy as np
 
 from . import FormCoachError
+
+FASTEST = 480  # frames per second; a browser may write 1000, which only means that times are in milliseconds
+FULL = "Writing the video failed. Is the disk full?"
 
 
 @dataclass(frozen=True)
@@ -40,9 +45,22 @@ def probe(path):
     ok, picture = cap.read()
     fps, frames = cap.get(cv2.CAP_PROP_FPS), int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     cap.release()
+    if ok and not (frames > 0 and 0 < fps <= FASTEST):
+        frames, fps = _count(path, Path(path).stat().st_mtime_ns)
     if not ok or not fps > 0:
         raise FormCoachError(f"I could not open {Path(path).name} as a video.")
     return Info(frames, fps, picture.shape[1], picture.shape[0])
+
+
+@lru_cache(maxsize=16)
+def _count(path, _changed):
+    """Frames and frame rate of a video that does not say them itself, like one recorded by a browser."""
+    cap, times = open_video(path), []
+    while cap.grab():
+        times.append(cap.get(cv2.CAP_PROP_POS_MSEC) / 1000)
+    cap.release()
+    took = times[-1] - times[0] if times else 0
+    return len(times), (len(times) - 1) / took if took > 0 else 0
 
 
 def read_frames(path, first, last):
@@ -135,16 +153,20 @@ def writer(target, fps):
                  "-s", f"{w}x{h}", "-r", f"{fps}", "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
                  "-threads", "2", "-pix_fmt", "yuv420p", "-video_track_timescale", "90000", str(target)],
                 stdin=subprocess.PIPE)
-        pipe.stdin.write(np.ascontiguousarray(picture))
+        try:
+            pipe.stdin.write(np.ascontiguousarray(picture))
+        except OSError:  # it gave up
+            raise FormCoachError(FULL) from None
 
     try:
         yield write
     finally:
         if pipe:
-            pipe.stdin.close()
+            with suppress(OSError):  # what could not be written shows in how it ends
+                pipe.stdin.close()
             failed = pipe.wait()
     if pipe and failed:
-        raise FormCoachError("Writing the video failed. Is the disk full?")
+        raise FormCoachError(FULL)
 
 
 def _render_chunk(job):
@@ -176,7 +198,11 @@ def render(source, result, target, workers=4):
             ok, why = _ffmpeg([*head, "-c:a", "aac", "-b:a", "192k", *tail])
             if not ok:
                 raise FormCoachError(f"Joining the video failed: {why[-300:]}")
-        target.write_bytes(final.read_bytes())
+        try:
+            shutil.copyfile(final, target)
+        except OSError as e:
+            target.unlink(missing_ok=True)  # half a video helps nobody
+            raise FormCoachError(f"{FULL} ({e})") from e
     return target
 
 

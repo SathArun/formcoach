@@ -3,7 +3,7 @@
 import json
 
 from . import FormCoachError
-from .history import home, write_json
+from .history import alone, home, write_json
 
 
 def path():
@@ -29,10 +29,11 @@ def load(person):
 
 def save(person, **new):
     """Update this person's settings. None forgets a setting."""
-    people = _everyone()
-    mine = {k: v for k, v in {**people.get(person, {}), **new}.items() if v is not None}
-    if mine != people.get(person, {}):
-        write_json(path(), {"version": 1, "people": {**people, person: mine}})
+    with alone(path()):
+        people = _everyone()
+        mine = {k: v for k, v in {**people.get(person, {}), **new}.items() if v is not None}
+        if mine != people.get(person, {}):
+            write_json(path(), {"version": 1, "people": {**people, person: mine}})
 
 
 def people():

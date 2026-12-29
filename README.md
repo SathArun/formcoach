@@ -263,7 +263,8 @@ What took the most care here:
 - **Speed.** The video is cut into pieces of 300 pictures that are tracked at the same time. Each piece starts 30 pictures early, so the joins
   do not show, and the pieces are always the same size, so the scores do not depend on the number of processes.
 - **Centimeters from a flat picture.** The scale comes from your height, or from the length of your limbs when you are not standing.
-- **Hidden joints.** A dumbbell can cover a wrist. What cannot be seen well enough is left out of the score instead of guessed.
+- **Hidden joints.** A dumbbell can cover a wrist. On the incline press, reps where that happens are not scored on the hand's position.
+  Elsewhere MediaPipe's best guess is used, and a note tells you when your body was hard to see during the set.
 
 To read the code, start with [`tracking.py`](src/formcoach/tracking.py) (MediaPipe), [`pose.py`](src/formcoach/pose.py) (geometry),
 [`setfinder.py`](src/formcoach/setfinder.py) (reps) and [`scoring.py`](src/formcoach/scoring.py) (checks).

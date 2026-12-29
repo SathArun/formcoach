@@ -51,10 +51,16 @@ def turning_point(scores):
     return best + EACH_SIDE if (1 + as_clear) / (SHUFFLES + 1) <= CHANCE else None
 
 
+def _lost(values, limit):
+    """Points each rep loses on one check. One that could not be measured counts as average: hidden is not good."""
+    known = [points(v, limit) for v in values if v is not None]
+    return np.array([np.mean(known) if v is None else points(v, limit) for v in values], float)
+
+
 def drop(result):
     """Where form drops in this set and which check is behind it, or None. Cut-off reps are left out."""
     full = [(number, rep) for number, rep in enumerate(result.reps, 1) if not rep.partial]
-    lost = {key: np.array([points(rep.values[key], limit) for _, rep in full]) for key, limit in result.limits.items()}
+    lost = {key: _lost([rep.values[key] for _, rep in full], limit) for key, limit in result.limits.items()}
     total = sum(lost.values())
     at = turning_point(100 - total)
     if at is None:

@@ -1,5 +1,7 @@
 """Finding the rep from which form drops."""
 
+import copy
+
 import numpy as np
 import pytest
 import synth
@@ -78,3 +80,12 @@ def test_random_ups_and_downs_rarely_look_like_a_drop():
     rng = np.random.default_rng(5)
     alarms = [turning_point(rng.normal(80, 5, 10)) is not None for _ in range(300)]
     assert np.mean(alarms) < 0.08
+
+
+def test_a_check_that_was_hidden_at_first_is_not_a_drop(fading):
+    set_ = copy.deepcopy(fading)
+    for rep in set_.reps[:6]:
+        rep.values["swing"] = None
+    found = drop(set_)
+    assert found is None or found.key != "swing"
+    assert "nan" not in as_text(set_)

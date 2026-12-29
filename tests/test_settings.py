@@ -1,5 +1,8 @@
 """Height and bench angle are remembered for each person."""
 
+import subprocess
+import sys
+
 import pytest
 import synth
 from test_video import make_clip, small
@@ -91,3 +94,12 @@ def test_a_damaged_file_is_explained_and_never_overwritten(score):
     assert code == 1 and "damaged" in said
     assert score("curl", "--height", "165")[0] == 0  # nothing needed from the file
     assert settings.path().read_text(encoding="utf-8") == "{broken"
+
+
+def test_saving_at_the_same_moment_loses_nothing():
+    """Separate programs, like the window and the command."""
+    code = ("import sys; from formcoach import settings\n"
+            "for k in range(5): settings.save(sys.argv[1] + str(k), height=170)")
+    running = [subprocess.Popen([sys.executable, "-c", code, name]) for name in "abcd"]
+    assert [p.wait(timeout=60) for p in running] == [0] * 4
+    assert len(settings.people()) == 20

@@ -11,7 +11,7 @@ import synth
 from formcoach import FormCoachError, cli
 from formcoach.analysis import analyze
 from formcoach.overlay import Overlay
-from formcoach.video import free_name, probe, render, shaking
+from formcoach.video import free_name, probe, render, shaking, writer
 
 
 def make_clip(path, frames, size=(360, 640), audio=True, shift=0):
@@ -168,3 +168,32 @@ def test_the_quick_look_reads_a_real_file_and_prints_no_noise(tmp_path, capfd):
     marks = real_glimpse(clip, 5, 40, count=4)
     assert marks.shape == (4, 33, 4) and np.isnan(marks).all()
     assert "W0000" not in capfd.readouterr().err
+
+
+def test_a_video_that_cannot_be_written_is_explained(tmp_path):
+    with pytest.raises(FormCoachError, match="disk full"), writer(tmp_path / "no_folder" / "x.mp4", 30) as write:
+        for _ in range(100):
+            write(np.zeros((640, 360, 3), np.uint8))
+
+
+def test_a_browser_recording_without_a_length_can_be_scored(tmp_path, monkeypatch):
+    marks = small(synth.curl(2))
+    src = make_clip(tmp_path / "in.mp4", len(marks), audio=False)
+    live = tmp_path / "live.webm"
+    subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error", "-i", str(src), "-c:v", "libvpx",
+                    "-live", "1", str(live)], check=True)
+    assert probe(live).frames == len(marks) and probe(live).fps == pytest.approx(30, abs=0.1)
+    monkeypatch.setattr("formcoach.tracking.track", lambda *a, **k: marks)
+    assert cli.main([str(live), "--exercise", "curl", "--height", "165", "--no-video", "--no-history"]) == 0
+
+
+def test_the_folder_for_the_numbers_is_made_before_the_slow_part(tmp_path, monkeypatch, capsys):
+    marks = small(synth.curl(2))
+    src = make_clip(tmp_path / "set.mp4", len(marks))
+    monkeypatch.setattr("formcoach.tracking.track", lambda *a, **k: marks)
+    base = [str(src), "--exercise", "curl", "--height", "165", "--no-video", "--no-history"]
+    assert cli.main([*base, "--json", str(tmp_path / "new" / "r.json")]) == 0
+    assert (tmp_path / "new" / "r.json").exists()
+    monkeypatch.setattr("formcoach.tracking.track", lambda *a, **k: pytest.fail("too late to complain"))
+    assert cli.main([*base, "--out", str(src)]) == 1
+    assert "cannot save" in capsys.readouterr().err

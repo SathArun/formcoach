@@ -6,6 +6,8 @@ import json
 import os
 import re
 import subprocess
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import imageio_ffmpeg
@@ -21,6 +23,7 @@ SAME = {"deg": 3, "cm": 1, "s": 0.1}
 # The same for the average score of a set, in points. Measured on 12 real clips, each tracked again as a compressed copy
 # and with its edges cut off: the average moved by 1.5 points at most.
 SAME_SCORE = 2
+WAIT = 10  # seconds for another formcoach to finish saving
 
 
 def kilos(text):
@@ -50,7 +53,43 @@ def write_json(target, data):
     target.parent.mkdir(parents=True, exist_ok=True)
     fresh = target.with_suffix(".new")
     fresh.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
-    fresh.replace(target)
+    for left in range(20, -1, -1):
+        try:
+            fresh.replace(target)
+            return
+        except PermissionError:  # Windows, while another formcoach is reading it
+            if not left:
+                raise
+            time.sleep(0.05)
+
+
+@contextmanager
+def alone(target):
+    """Only one formcoach at a time may read a file, change it and write it back, or a set could get lost."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with open(target.with_suffix(".lock"), "a+b") as key:  # the computer unlocks it if the program dies
+        end = time.monotonic() + WAIT
+        while not _lock(key):
+            if time.monotonic() > end:
+                raise FormCoachError(f"Another formcoach is using {target}. Try again in a moment.")
+            time.sleep(0.05)
+        yield
+
+
+def _lock(key):
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            key.seek(0)
+            msvcrt.locking(key.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(key, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return False
+    return True
 
 
 def load():
@@ -104,7 +143,13 @@ def save(result, video, when, person, weight=None):
         known = [r.values[key] for r in result.reps if r.values[key] is not None]
         if known:
             values[key] = round(float(np.mean(known)), 3)
-    before, this = load(), _fingerprints(video, person)[result.exercise]
+    this = _fingerprints(video, person)[result.exercise]
+    with alone(path()):
+        _put(this, values, result, video, when, person, weight)
+
+
+def _put(this, values, result, video, when, person, weight):
+    before = load()
     old = next((s for s in before if s["id"] == this), {})
     if weight is None:
         weight = old.get("weight")
@@ -129,19 +174,21 @@ def _find(entry_id):
 
 def delete(entry_id):
     """Forget one set. The video stays, so it can be scored again."""
-    sets, entry = _find(entry_id)
-    sets.remove(entry)
-    write_json(path(), {"version": 1, "sets": sets})
+    with alone(path()):
+        sets, entry = _find(entry_id)
+        sets.remove(entry)
+        write_json(path(), {"version": 1, "sets": sets})
 
 
 def correct(entry_id, day, weight):
     """Change the day and the weight of a set. The score belongs to the video, so it stays as it is."""
-    sets, entry = _find(entry_id)
-    if entry["when"][:10] != day.isoformat():
-        entry["when"] = day.isoformat() + entry["when"][10:]
-        entry["dated"] = True  # given by hand: scoring the video again must not undo it
-    entry["weight"] = weight
-    write_json(path(), {"version": 1, "sets": sets})
+    with alone(path()):
+        sets, entry = _find(entry_id)
+        if entry["when"][:10] != day.isoformat():
+            entry["when"] = day.isoformat() + entry["when"][10:]
+            entry["dated"] = True  # given by hand: scoring the video again must not undo it
+        entry["weight"] = weight
+        write_json(path(), {"version": 1, "sets": sets})
 
 
 def corrected(video, person, exercise):

@@ -178,6 +178,12 @@ def run(args):
     if not getattr(args, "checked", False):
         for note in precheck.check(args.video, info, args.exercise, first, last):
             say(f"Note: {note}")
+    folder = args.out or args.video.parent
+    for place in [folder] + ([args.json.parent] if args.json else []):  # find out before the slow part
+        try:
+            place.mkdir(parents=True, exist_ok=True)
+        except OSError as e:
+            raise FormCoachError(f"I cannot save anything in {place}: {e}") from e
     say(f"Tracking {info.frames} frames...")
     began = time.time()
     marks = tracking.track(args.video, workers=max(1, args.workers))
@@ -200,8 +206,6 @@ def run(args):
                 settings.save(args.person, **given)
         except (FormCoachError, OSError) as e:
             say(f"Note: your height and bench angle were not saved. {e}")
-    folder = args.out or args.video.parent
-    folder.mkdir(parents=True, exist_ok=True)
     if args.json:
         target = free_name(args.json)
         numbers = {**as_dict(result), "weight_kg": weight}
@@ -230,7 +234,7 @@ def main(argv=None):
     args = options().parse_args(argv[1:] if work is not run else argv)
     try:
         code = work(args)
-    except FormCoachError as e:
+    except (FormCoachError, OSError) as e:  # OSError: a full disk, a file in use, a folder that may not be changed
         print(f"Error: {e}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
