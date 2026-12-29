@@ -225,6 +225,49 @@ you vary from day to day.
 - Front and clearly angled views are refused for side-view exercises, usually within seconds. Slightly turned views may
   not be.
 
+## How it works
+
+The tracking is done by [MediaPipe Pose](https://github.com/google-ai-edge/mediapipe), an open-source library from Google. It only says where
+your joints are in each picture. Counting reps, timing them and judging your form is formcoach's own code.
+
+```
+picture → MediaPipe → 33 body points → angles → movement curve → reps → checks → advice
+```
+
+1. **Finding the body.** Two small neural networks work together. A *detector* finds where the person is; it is only needed at the start, or
+   when the person was lost. A *landmark model* then places 33 points, such as shoulder, elbow, hip and knee, each with a position and how
+   visible it is. Where to look in the next picture follows from the points in the last one, which is what makes it fast. Both networks come
+   trained from Google; nothing was trained for this project.
+2. **Points become angles.** Plain geometry: the elbow angle comes from shoulder, elbow and wrist, the depth of a squat from the slope of
+   the line from hip to knee.
+3. **Angles become reps.** Over time a set looks like a row of waves, and each wave is a rep. Waves that are too small, or in the wrong
+   position, are ignored, such as putting the weight down.
+4. **Reps become advice.** Each rep is measured against limits, such as "thighs level" or "lower for at least 1 second".
+
+[formcoach live](https://github.com/SathArun/formcoach-live) does the same in your phone's browser. MediaPipe's core is written in C++ and
+its networks are data files, so Python and JavaScript get the same 33 points in the same order. The ideas carry over; the code is written
+separately for each. The big difference is that formcoach sees the whole video, while the phone only knows the past:
+
+| | formcoach (Python) | formcoach live (JavaScript) |
+|---|---|---|
+| MediaPipe runs as | compiled C++ code inside a Python package | WebAssembly in the browser, with the network on the graphics chip |
+| Model | heavy: slower, most accurate | full: lighter, fast enough to use live |
+| Speed | minutes per video, split over processor cores | about 29 pictures a second on an iPhone 16 Pro Max |
+| Removing jitter | uses the pictures before and after each moment | only knows the past, so it lags very slightly |
+| Finding reps | looks at the whole curve, then picks the turning points | follows start, out and back, and decides while you move |
+| Result | a score per rep, distances in cm, a coached video | one short spoken correction per rep |
+| Also uses | NumPy and SciPy for the maths, OpenCV and FFmpeg for video | the browser's camera, voice, sound and recording; no framework |
+
+What took the most care here:
+
+- **Speed.** The video is cut into pieces of 300 pictures that are tracked at the same time. Each piece starts 30 pictures early, so the joins
+  do not show, and the pieces are always the same size, so the scores do not depend on the number of processes.
+- **Centimeters from a flat picture.** The scale comes from your height, or from the length of your limbs when you are not standing.
+- **Hidden joints.** A dumbbell can cover a wrist. What cannot be seen well enough is left out of the score instead of guessed.
+
+To read the code, start with [`tracking.py`](src/formcoach/tracking.py) (MediaPipe), [`pose.py`](src/formcoach/pose.py) (geometry),
+[`setfinder.py`](src/formcoach/setfinder.py) (reps) and [`scoring.py`](src/formcoach/scoring.py) (checks).
+
 ## Development
 
 ```
