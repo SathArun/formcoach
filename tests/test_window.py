@@ -904,6 +904,57 @@ def test_the_list_belongs_to_the_person_who_is_chosen(win):
     assert not page.sets and "No sets" in page.words.cget("text")
 
 
+# Gym card
+
+def test_the_gym_card_follows_the_ticks(win, tmp_path, monkeypatch):
+    from test_card import CURL, RDL, ROW
+    from test_chart import saved
+
+    copied = []  # never the real clipboard: it belongs to whoever runs the tests
+    monkeypatch.setattr(win.root, "clipboard_clear", copied.clear)
+    monkeypatch.setattr(win.root, "clipboard_append", copied.append)
+    page = win.card
+    win.show("card")
+    assert "No sets" in page.words.cget("text") and not usable(page.keep) and not usable(page.copy)
+    saved(ROW, RDL, CURL)
+    win.show("card")
+    assert list(page.ticks) == ["curl", "rdl", "row"] and page.chosen() == ["curl", "rdl", "row"]
+    assert page.picture.cget("image") and usable(page.keep)
+    page.ticks["rdl"].set(False)
+    page.draw()
+    page.copy.invoke()
+    assert "ROW" in copied[0] and "ROMANIAN" not in copied[0]
+    page.save_to(tmp_path / "gym.png")
+    page.save_to(tmp_path / "gym.png")
+    assert (tmp_path / "gym.png").exists() and (tmp_path / "gym_v2.png").exists()
+    win.show("score")
+    win.show("card")
+    assert page.chosen() == ["curl", "row"]  # a choice is kept
+
+
+def test_all_ticks_of_the_gym_card_at_once(win):
+    from test_card import RDL, ROW
+    from test_chart import saved
+
+    saved(ROW, RDL)
+    page = win.card
+    win.show("card")
+    page.every.invoke()
+    assert page.chosen() == [] and not usable(page.keep) and "Tick" in page.words.cget("text")
+    page.every.invoke()
+    assert page.chosen() == ["rdl", "row"] and usable(page.keep)
+
+
+def test_the_gym_card_belongs_to_the_person_who_is_chosen(win):
+    from test_card import ROW
+    from test_chart import saved
+
+    saved(ROW)
+    win.show("card")
+    win.pick_person("Sam")
+    assert not win.card.ticks and "No sets" in win.card.words.cget("text")
+
+
 def test_the_dark_chart_is_dark():
     from test_chart import CURLS, saved
 

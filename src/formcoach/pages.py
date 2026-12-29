@@ -1,4 +1,4 @@
-"""The three pages of the window."""
+"""The pages of the window."""
 
 import tkinter as tk
 from pathlib import Path
@@ -7,6 +7,7 @@ from tkinter import filedialog
 import customtkinter as ctk
 
 from . import FormCoachError, chart, history, window, workout
+from . import card as gym
 from .exercises import EXERCISES
 from .job import Checked, command
 from .looks import (
@@ -765,3 +766,103 @@ class ProgressPage(Page):
             self.win.say(f"I could not save the picture. {e}")
             return
         self.win.say(f"Picture saved: {target}")
+
+
+class CardPage(Page):
+    """What to fix in the exercises of today, to take along on a phone."""
+
+    def __init__(self, win):
+        super().__init__(win, "Gym card")
+        self.ticks, self.left_out = {}, set()  # left_out: exercises whose tick was taken away
+        self.copy = button(self.head, "Copy as text", self.copy_text)
+        self.copy.grid(row=0, column=1, padx=10)
+        self.keep = button(self.head, "Save picture", self.save, main=True)
+        self.keep.grid(row=0, column=2)
+        page = plain(self.body)
+        page.grid(row=1, column=0, sticky="nsew")
+        page.columnconfigure(1, weight=1)
+        page.rowconfigure(0, weight=1)
+        side = card(page)
+        side.grid(row=0, column=0, sticky="ns", padx=(0, 16))
+        text(side, "What are you training?", 14, bold=True).grid(row=0, padx=18, pady=(16, 4), sticky="w")
+        text(side, "The card shows what to fix from your latest set of each.", 12, color=SOFT,
+             wraplength=200).grid(row=1, padx=18, sticky="w")
+        self.list = plain(side)
+        self.list.grid(row=2, padx=18, pady=(8, 0), sticky="w")
+        self.every = button(side, "", self.all_or_none, height=30)
+        self.every.grid(row=3, padx=18, pady=16, sticky="w")
+        self.view = ctk.CTkScrollableFrame(page, fg_color=CARD, corner_radius=14)
+        self.view.grid(row=0, column=1, sticky="nsew")
+        self.view.columnconfigure(0, weight=1)
+        self.picture = ctk.CTkLabel(self.view, text="")
+        self.picture.grid(row=0, column=0)
+        self.words = text(self.view, "", 14, color=SOFT, wraplength=380)
+        self.words.grid(row=1, column=0, pady=60)
+
+    def new_person(self):
+        self.left_out = set()
+
+    def refresh(self):
+        self.problem = ""
+        try:
+            names = [one.exercise for one in gym.cards(self.win.person)]
+        except FormCoachError as e:
+            names, self.problem = [], str(e)
+        for part in self.list.winfo_children():
+            part.destroy()
+        self.ticks = {}
+        for n, name in enumerate(sorted(names, key=TITLES.get)):
+            self.ticks[name] = tk.BooleanVar(self.list, name not in self.left_out)
+            box = tick(self.list, TITLES[name], self.ticks[name])
+            box.configure(command=self.draw)
+            box.grid(row=n, sticky="w", pady=5)
+        self.draw()
+
+    def chosen(self):
+        return [name for name, on in self.ticks.items() if on.get()]
+
+    def all_or_none(self):
+        yes = not self.chosen()
+        for on in self.ticks.values():
+            on.set(yes)
+        self.draw()
+
+    def draw(self):
+        """Show the card for the ticks as they are now."""
+        chosen = self.chosen()
+        self.left_out = set(self.ticks) - set(chosen)
+        self.made = gym.cards(self.win.person, chosen) if chosen else []
+        self.picture.configure(image=None)
+        if self.made:
+            light, dark = (gym.picture(self.made, self.win.person, dark=dark) for dark in (False, True))
+            self.shown = ctk.CTkImage(light, dark, size=(light.width * 0.5, light.height * 0.5))
+            self.picture.configure(image=self.shown)
+        self.words.configure(text=self.problem or ("Tick the exercises you are going to train." if self.ticks else
+                                                   "No sets saved yet. Score a video first."))
+        self.every.configure(text="Tick none" if chosen else "Tick all")
+        show(self.picture, bool(self.made))
+        show(self.words, not self.made)
+        show(self.every, bool(self.ticks))
+        for part in (self.copy, self.keep):
+            enable(part, bool(self.made))
+
+    def copy_text(self):
+        root = self.win.root
+        root.clipboard_clear()
+        root.clipboard_append(gym.as_text(self.made, self.win.person))
+        self.win.say("Copied. Paste it into a message to yourself or a note.")
+
+    def save(self):
+        path = filedialog.asksaveasfilename(parent=self.win.root, title="Save the gym card", defaultextension=".png",
+                                            initialfile="gym_card.png", filetypes=[("Picture", "*.png")])
+        if path:
+            self.save_to(Path(path))
+
+    def save_to(self, path):
+        try:
+            target = free_name(path)
+            gym.picture(self.made, self.win.person).save(target)
+        except (FormCoachError, OSError, ValueError) as e:
+            self.win.say(f"I could not save the picture. {e}")
+            return
+        self.win.say(f"Picture saved: {target}. Send it to your phone.")

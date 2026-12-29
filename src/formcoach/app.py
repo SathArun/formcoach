@@ -16,7 +16,7 @@ from tkinterdnd2 import DND_FILES, TkinterDnD
 from . import FormCoachError, history, settings, workout
 from .job import Job, Outcome
 from .looks import BACK, CHOSEN, INK, LINE, SIDE, SOFT, button, enable, font, menu, plain, show, text, tick
-from .pages import ProgressPage, ScorePage, WorkoutPage
+from .pages import CardPage, ProgressPage, ScorePage, WorkoutPage
 
 TRIES = 6  # on Windows, Tk now and then fails to read one of its own files, and the next try works
 NEW = "Add someone..."
@@ -84,22 +84,22 @@ class Window:
 
         side = ctk.CTkFrame(root, fg_color=SIDE, corner_radius=0, width=200)
         side.grid(row=0, column=0, rowspan=2, sticky="ns")
-        side.rowconfigure(4, weight=1)
+        side.rowconfigure(5, weight=1)
         text(side, "formcoach", 22, bold=True).grid(row=0, padx=22, pady=(24, 22), sticky="w")
         self.links = {}
         for n, (name, title) in enumerate((("score", "Score a set"), ("workout", "Whole workout"),
-                                           ("progress", "Progress")), 1):
+                                           ("progress", "Progress"), ("card", "Gym card")), 1):
             self.links[name] = button(side, title, lambda name=name: self.show(name), width=176, height=40,
                                       anchor="w", fg_color="transparent")
             self.links[name].grid(row=n, padx=12, pady=2)
-        text(side, "Who is training?", 12, color=SOFT).grid(row=5, padx=22, sticky="w")
+        text(side, "Who is training?", 12, color=SOFT).grid(row=6, padx=22, sticky="w")
         self.who = menu(side, [], self._who, width=176)
-        self.who.grid(row=6, padx=12)
+        self.who.grid(row=7, padx=12)
         self.keep = tick(side, "Save to progress", self.saving)
-        self.keep.grid(row=7, padx=22, pady=(10, 16), sticky="w")
-        text(side, "Save videos in", 12, color=SOFT).grid(row=8, padx=22, sticky="w")
+        self.keep.grid(row=8, padx=22, pady=(10, 16), sticky="w")
+        text(side, "Save videos in", 12, color=SOFT).grid(row=9, padx=22, sticky="w")
         self.where = menu(side, [BESIDE, ELSEWHERE], self.place, width=176)
-        self.where.grid(row=9, padx=12, pady=(0, 20))
+        self.where.grid(row=10, padx=12, pady=(0, 20))
 
         foot = plain(root)
         foot.grid(row=1, column=1, sticky="ew", padx=24, pady=(0, 14))
@@ -110,7 +110,8 @@ class Window:
         self.status.grid(row=1, sticky="w")
 
         self.score, self.workout, self.progress = ScorePage(self), WorkoutPage(self), ProgressPage(self)
-        self.pages = {"score": self.score, "workout": self.workout, "progress": self.progress}
+        self.card = CardPage(self)
+        self.pages = {"score": self.score, "workout": self.workout, "progress": self.progress, "card": self.card}
         self.page = None
         self.pick_person("me")
         self.show("score")

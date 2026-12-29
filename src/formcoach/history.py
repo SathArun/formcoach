@@ -13,6 +13,7 @@ import numpy as np
 
 from . import FormCoachError
 from .exercises import EXERCISES
+from .report import fixes
 from .scoring import SCORING, grade, load_limits
 
 # Differences smaller than this are within what the tracking can tell apart.
@@ -110,7 +111,8 @@ def save(result, video, when, person, weight=None):
     entry = {"id": this, "when": when.isoformat(timespec="seconds"),
              "person": person, "exercise": result.exercise, "video": Path(video).name, "reps": len(result.reps),
              "weight": weight, "score": round(result.average, 1), "scoring": SCORING,
-             "values": values}
+             "values": values,
+             "fixes": [{"advice": f.advice, "lost": round(f.lost / len(result.reps), 2)} for f in fixes(result)]}
     if old.get("dated") and old["when"] == entry["when"]:
         entry["dated"] = True
     sets = [s for s in before if s["id"] != this] + [entry]
