@@ -6,7 +6,11 @@ service is involved.
 
 ![Two Romanian deadlift reps with the skeleton, live score and coaching line drawn on the video](docs/demo.gif)
 
-> **Beta (0.10).** Tuned on one person's videos and tried on a second person's. The scores have not been compared with a qualified trainer's.
+Prefer clicking to typing? formcoach also has a [window](#use-a-window). This is a scored set, with what to fix:
+
+![The formcoach window after scoring a curl: 70 points, the score of every rep, and what to fix first](docs/window-score.png)
+
+> **Beta (0.11).** Tuned on one person's videos and tried on a second person's. The scores have not been compared with a qualified trainer's.
 > This is not medical advice: if something hurts, stop and see a professional.
 
 | `--exercise` | What it scores | Film from |
@@ -73,7 +77,7 @@ Existing files are never overwritten.
 formcoach window
 ```
 
-The window follows the light or dark mode of your computer and has three pages, with suggestions to help you fill them in:
+The window follows the light or dark mode of your computer and has four pages, with suggestions to help you fill them in:
 
 - **Score a set.** Drop in a video or click to choose one, pick the exercise, check your height, add the weight if you like and
   press Start. The scores show as soon as they are known, while the coached video is still being drawn.
@@ -91,6 +95,19 @@ The window follows the light or dark mode of your computer and has three pages, 
 - **Progress.** Your scores over time, for all exercises or one, with a button to save the picture. **Correct sets** lists
   what is saved: change the date or the weight, or delete a set. If it was scored as the wrong exercise, delete it and score
   the video again.
+- **Gym card.** What to fix, to take along on your phone. Tick the exercises you are going to train and you get one card with
+  at most two fixes for each, from your latest set, and the fix most of them share at the top. Press **Save picture** or **Copy as
+  text** and send it to yourself; formcoach sends nothing. For sets scored before this page existed the fixes come from
+  the averages of the set, so a mistake in only a few reps can be missing. Score the video again to include it.
+
+A scored workout, with the main fix for each set and the one to work on across all of them at the bottom. The last video is not
+scored yet: formcoach suggests what it shows.
+
+![The Whole workout page: three scored sets with their main fix, and a suggested exercise for a fourth video](docs/window-workout.png)
+
+The gym card:
+
+![The Gym card page: ticked exercises on the left, and a card with the main fixes for each of them](docs/window-card.png)
 
 Pick who is training at the bottom left: everyone has their own progress, height and bench angle. Take the tick away from
 **Save to progress** to only see the scores, and choose under **Save videos in** where the videos go. You can stop at any time. The
@@ -138,7 +155,7 @@ formcoach progress --chart progress.png
 
 It shows the scores over time and what changed most, one chart per exercise. It has no video names in it.
 
-Only numbers (weights included), dates and video names are saved, in `.formcoach/history.json` in your home folder. Your
+Only numbers (weights included), what to fix, dates and video names are saved, in `.formcoach/history.json` in your home folder. Your
 height and bench angle are in `settings.json` next to it. Nothing is uploaded. To correct or delete one set, use the
 [window](#use-a-window). Delete the folder to forget everything.
 
