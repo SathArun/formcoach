@@ -2,7 +2,10 @@ name: tests
 on:
   push:
     branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
   pull_request:
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch: # by hand: the full test
 permissions:
   contents: read
 jobs:
@@ -10,7 +13,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # Windows minutes count double and Mac minutes ten times, so those only run for a commit titled "Release ..." or by hand.
+        os: ${{ fromJSON((github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release ')) && '["ubuntu-latest", "windows-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
         python: ["3.11", "3.12"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
