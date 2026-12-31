@@ -74,7 +74,7 @@ def main(args=None):
         problem, notes = None, []
         try:
             notes = check(Path(video), probe(Path(video)), exercise)
-        except (FormCoachError, OSError) as e:
+        except Exception as e:  # also what nobody expected, or the other videos would get no answer
             problem = str(e)
         print(json.dumps([video, problem, notes]), flush=True)
 

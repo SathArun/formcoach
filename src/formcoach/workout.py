@@ -104,7 +104,7 @@ def check(jobs, view, say):
             except WrongView as e:
                 say(f"{video.name}: {e}")
                 exercise, problem = _answer("Another exercise, or Enter to leave this video out: ", None, True, say), e
-            except (FormCoachError, OSError) as e:
+            except Exception as e:  # also what nobody expected, or all answers would be lost
                 exercise, problem = None, e
         else:
             problems.append((video.name, problem))

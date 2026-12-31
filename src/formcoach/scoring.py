@@ -65,7 +65,7 @@ def load_limits(path=None):
         for key, values in checks.items():
             if key not in limits[ex] or not isinstance(values, dict):
                 raise FormCoachError(f"Limits file: [{ex}] has no check '{key}'. Use: {', '.join(limits[ex])}.")
-            unknown = set(values) - {"name", "unit", "good", "bad", "cue"}
+            unknown = set(values) - {"good", "bad"}
             if unknown:
                 raise FormCoachError(f"Limits file: [{ex}] {key} has unknown setting {', '.join(sorted(unknown))}.")
             new = replace(limits[ex][key], **values)

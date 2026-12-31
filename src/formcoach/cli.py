@@ -3,6 +3,7 @@
 import argparse
 import datetime as dt
 import json
+import math
 import os
 import sys
 import time
@@ -47,6 +48,12 @@ def moment(text):
     return when
 
 
+def number(text):
+    if not math.isfinite(value := float(text)):  # "nan" and "inf" are numbers to Python
+        raise ValueError
+    return value
+
+
 def parser():
     p = argparse.ArgumentParser(prog="formcoach", description="Score every rep of a side-view workout video. "
                                 "Everything runs on this computer; your video is not uploaded.",
@@ -58,10 +65,10 @@ def parser():
     add_common(p)
     p.add_argument("--weight", metavar="KG", help="the weight you lifted, saved with your progress (for dumbbells, "
                    "always give the weight of one; 0 for body weight only)")
-    p.add_argument("--start", type=float, metavar="SEC", help="ignore everything before this time")
-    p.add_argument("--end", type=float, metavar="SEC", help="ignore everything after this time")
+    p.add_argument("--start", type=number, metavar="SEC", help="ignore everything before this time")
+    p.add_argument("--end", type=number, metavar="SEC", help="ignore everything after this time")
     p.add_argument("--json", type=Path, metavar="FILE", help="also save the numbers as JSON")
-    p.add_argument("--cm-per-px", type=float, metavar="N", help="set the scale yourself")
+    p.add_argument("--cm-per-px", type=number, metavar="N", help="set the scale yourself")
     p.add_argument("--date", type=moment, metavar="YYYY-MM-DD",
                    help="when the set was done (default: read from the video)")
     p.add_argument("--version", action="version", version=__version__)
@@ -227,11 +234,17 @@ def run(args):
     if not args.no_video:
         say("Drawing the video...")
         target = folder / f"{safe_stem(args.video)}_coached.mp4"
-        say(f"Video saved: {render(args.video, result, target, args.workers)}")
+        try:
+            say(f"Video saved: {render(args.video, result, target, args.workers)}")
+        except Exception as e:  # the set is scored and saved, so it still counts
+            say(f"Note: the coached video was not made. {e}")
     if args.best_worst:
-        made = best_worst.make(args.video, result, folder / f"{safe_stem(args.video)}_best_worst.mp4")
-        say(f"Best and worst rep saved: {made}" if made else
-            "No best and worst clip: it needs two full reps with different scores.")
+        try:
+            made = best_worst.make(args.video, result, folder / f"{safe_stem(args.video)}_best_worst.mp4")
+            say(f"Best and worst rep saved: {made}" if made else
+                "No best and worst clip: it needs two full reps with different scores.")
+        except Exception as e:
+            say(f"No best and worst clip: {e}")
     say(f"Done in {time.time() - began:.0f} s.")
     return result
 

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import FormCoachError, tracking
+from . import tracking
 from .pose import ANKLE, ELBOW, HIP, KNEE, SHOULDER, WRIST, angle, incline
 from .precheck import ENOUGH, SIDE_ON, WrongView, look
 from .video import probe
@@ -121,7 +121,7 @@ def main(videos=None):
             info = probe(Path(video))
             skip = int(EDGE * info.frames)
             exercise = guess(tracking.glimpse(Path(video), skip, info.frames - skip, SAMPLES), info.width, info.height)
-        except (FormCoachError, OSError, ValueError):  # scoring it will explain what is wrong
+        except Exception:  # scoring it will explain what is wrong
             exercise = None
         print(json.dumps([video, exercise]), flush=True)
 

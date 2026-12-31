@@ -156,3 +156,36 @@ def test_an_unexpected_error_in_one_video_does_not_stop_the_others():
     results, problems = score_all([(Path(f"{n}.mp4"), "curl", None) for n in "abc"], score, lambda _: None)
     assert [name for name, _ in results] == ["a.mp4", "c.mp4"]
     assert problems[0][0] == "b.mp4" and "a worker died" in str(problems[0][1])
+
+
+def test_a_set_still_counts_when_its_video_cannot_be_made(gym, monkeypatch):
+    def full(*args):
+        raise OSError("No space left on device")
+    monkeypatch.setattr(cli, "render", full)
+    monkeypatch.setattr("formcoach.best_worst.make", full)
+    gym.add("curl.mp4", "curl", lower=0.8)
+    code, said, _ = gym("", options=("--height", "165", "--best-worst"))
+    summary = said[said.index("WORKOUT SUMMARY"):]
+    assert code == 0 and "curl.mp4" in summary and "Not scored" not in summary
+    assert said.count("No space left on device") == 2 and "Video saved" not in said and len(history.load()) == 1
+
+
+def test_an_unexpected_error_in_the_camera_check_keeps_the_other_answers(gym, monkeypatch):
+    def view(video, info, exercise, *part):
+        if video.name == "a.mp4":
+            raise RuntimeError("the tracker failed")
+        return []
+    monkeypatch.setattr("formcoach.precheck.check", view)
+    for name in ("a.mp4", "b.mp4"):
+        gym.add(name, "curl")
+    code, said, _ = gym("curl", "curl")
+    assert code == 0 and "Not scored: a.mp4. the tracker failed" in said
+    assert [s["exercise"] for s in history.load()] == ["curl"]
+
+
+@pytest.mark.parametrize("option", ["--start", "--end", "--cm-per-px"])
+@pytest.mark.parametrize("value", ["nan", "inf"])
+def test_a_number_that_is_none_is_refused_at_once(option, value, capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["a.mp4", "--exercise", "curl", option, value])
+    assert option in capsys.readouterr().err

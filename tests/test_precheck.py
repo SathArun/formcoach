@@ -92,5 +92,20 @@ def test_a_video_that_cannot_be_read_does_not_stop_the_check(capsys, tmp_path):
     assert "not found" in json.loads(capsys.readouterr().out)[1]
 
 
+def test_an_unexpected_error_does_not_stop_the_answers_for_the_window(monkeypatch, capsys):
+    import json
+
+    from formcoach import guess
+
+    def broken(path):
+        raise RuntimeError("the tracker failed")
+    monkeypatch.setattr(precheck, "probe", broken)
+    monkeypatch.setattr(guess, "probe", broken)
+    precheck.main(["curl", "a.mp4", "curl", "b.mp4"])
+    guess.main(["a.mp4", "b.mp4"])
+    assert [json.loads(line)[:2] for line in capsys.readouterr().out.splitlines()] == [
+        ["a.mp4", "the tracker failed"], ["b.mp4", "the tracker failed"], ["a.mp4", None], ["b.mp4", None]]
+
+
 def test_errors_are_ordinary_formcoach_errors():
     assert issubclass(WrongView, FormCoachError)

@@ -35,7 +35,8 @@ def test_no_message_asks_for_more_than_full_points_need():
 
 
 @pytest.mark.parametrize("text", ["[curl]\nspeed = { good = 1, bad = 2 }", "[squat]\n", "not toml",
-                                  "[curl]\ntop = { good = 'x' }", "[curl]\ntop = { good = 5, bad = 5 }"])
+                                  "[curl]\ntop = { good = 'x' }", "[curl]\ntop = { cue = '{value}' }",
+                                  "[curl]\ntop = { good = 5, bad = 5 }"])
 def test_mistakes_in_a_limits_file_are_explained(tmp_path, text):
     f = tmp_path / "mine.toml"
     f.write_text(text, encoding="utf-8")
