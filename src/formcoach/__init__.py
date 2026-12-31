@@ -1,6 +1,6 @@
 """Score gym exercises from a phone video."""
 
-__version__ = "0.12.2"
+__version__ = "0.12.3"
 
 
 class FormCoachError(Exception):
