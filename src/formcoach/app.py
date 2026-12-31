@@ -50,11 +50,11 @@ def _title(person):
 
 
 def _start_look(videos):
-    return Job(videos, program=(sys.executable, "-m", "formcoach.guess"))
+    return Job([], program=(sys.executable, "-m", "formcoach.guess"), given=videos)
 
 
 def _start_check(pairs):
-    return Job(pairs, program=(sys.executable, "-m", "formcoach.precheck"))
+    return Job([], program=(sys.executable, "-m", "formcoach.precheck"), given=pairs)
 
 
 class Window:

@@ -133,6 +133,18 @@ def test_the_real_command_explains_a_missing_video(tmp_path):
     assert any(kind == "status" and line.startswith("Error: ") and "not found" in line for kind, line in said)
 
 
+@pytest.mark.parametrize("kind", ["look", "check"])
+def test_a_folder_with_hundreds_of_videos_can_be_looked_at(tmp_path, kind):
+    pytest.importorskip("tkinter")
+    from formcoach import app
+
+    videos = [str(tmp_path / f"{n:03} {'long name ü ' * 10}.mp4") for n in range(400)]  # too long for one command
+    job = app._start_look(videos) if kind == "look" else app._start_check([p for v in videos for p in ("curl", v)])
+    said = everything(job)
+    assert said[-1] == ("end", 0)
+    assert [json.loads(line)[0] for kind, line in said if kind == "report"] == videos
+
+
 def test_stop_ends_everything_and_leaves_no_files(tmp_path):
     ticks = tmp_path / "ticks"
     child = f"import time\nwhile True:\n open({str(ticks)!r}, 'a').write('x'); time.sleep(0.05)"

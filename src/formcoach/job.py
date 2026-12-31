@@ -105,18 +105,24 @@ class Outcome:
 
 
 class Job:
-    """One running command. Read `events` for ("report", line), ("status", line) and at last ("end", exit code)."""
+    """One running command. Read `events` for ("report", line), ("status", line) and at last ("end", exit code).
 
-    def __init__(self, options, program=(sys.executable, "-m", "formcoach")):
+    `given` is for a list that may be too long for a command: the program reads it as JSON from its input.
+    """
+
+    def __init__(self, options, program=(sys.executable, "-m", "formcoach"), given=None):
         self.events = queue.Queue()
         self.stopped = False
         # Its own place for unfinished files, so stopping halfway leaves nothing behind.
         self._scratch = tempfile.TemporaryDirectory(prefix="formcoach_", ignore_cleanup_errors=True)
         places = dict.fromkeys(("TMP", "TEMP", "TMPDIR"), self._scratch.name)
         own_group = {"creationflags": subprocess.CREATE_NO_WINDOW} if WINDOWS else {"start_new_session": True}
-        self._process = subprocess.Popen([*program, *options], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                         stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
-                                         env={**os.environ, **places, "PYTHONUNBUFFERED": "1"}, **own_group)
+        typed = Path(self._scratch.name) / "given.json"  # a file, because a pipe would wait until it is read
+        typed.write_text(json.dumps(given))
+        with typed.open() as file:
+            self._process = subprocess.Popen([*program, *options], stdin=file, stdout=subprocess.PIPE,
+                                             stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
+                                             env={**os.environ, **places, "PYTHONUNBUFFERED": "1"}, **own_group)
         readers = [threading.Thread(target=self._read, args=pair, daemon=True)
                    for pair in ((self._process.stdout, "report"), (self._process.stderr, "status"))]
         for reader in readers:

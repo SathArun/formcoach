@@ -67,8 +67,9 @@ def check(path, info, exercise, first=0, last=None):
 
 
 def main(args=None):
-    """For the window: check EXERCISE VIDEO pairs and print [video, problem or null, notes] as one line of JSON each."""
-    args = sys.argv[1:] if args is None else args
+    """For the window: check a list of exercise, video, exercise, video... and print [video, problem or null, notes] as
+    one line of JSON each. Without `args` the list comes as JSON from the input."""
+    args = json.load(sys.stdin) if args is None else args
     for exercise, video in zip(args[::2], args[1::2]):
         problem, notes = None, []
         try:

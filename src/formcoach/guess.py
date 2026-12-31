@@ -112,8 +112,11 @@ def _guess(marks):
 
 
 def main(videos=None):
-    """Look at each video and print [video, exercise or null] as one line of JSON."""
-    for video in sys.argv[1:] if videos is None else videos:
+    """For the window: look at each video and print [video, exercise or null] as one line of JSON.
+
+    Without `videos` the list comes as JSON from the input.
+    """
+    for video in json.load(sys.stdin) if videos is None else videos:
         try:
             info = probe(Path(video))
             skip = int(EDGE * info.frames)
