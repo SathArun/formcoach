@@ -1,11 +1,14 @@
 """Scoring every video in a folder."""
 
+from concurrent.futures.process import BrokenProcessPool
+from pathlib import Path
+
 import pytest
 import synth
 from test_video import make_clip, small
 
 from formcoach import cli, history
-from formcoach.workout import suggest, videos
+from formcoach.workout import score_all, suggest, videos
 
 
 @pytest.fixture
@@ -142,3 +145,14 @@ def test_no_keyboard_is_explained(gym):
 def test_a_folder_given_as_a_video_points_to_the_workout_command(tmp_path, capsys):
     assert cli.main([str(tmp_path), "--exercise", "curl", "--height", "165"]) == 1
     assert "formcoach workout" in capsys.readouterr().err
+
+
+def test_an_unexpected_error_in_one_video_does_not_stop_the_others():
+    def score(video, *_):
+        if video.name == "b.mp4":
+            raise BrokenProcessPool("a worker died")
+        return "scored"
+
+    results, problems = score_all([(Path(f"{n}.mp4"), "curl", None) for n in "abc"], score, lambda _: None)
+    assert [name for name, _ in results] == ["a.mp4", "c.mp4"]
+    assert problems[0][0] == "b.mp4" and "a worker died" in str(problems[0][1])

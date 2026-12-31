@@ -89,3 +89,10 @@ def test_a_check_that_was_hidden_at_first_is_not_a_drop(fading):
     found = drop(set_)
     assert found is None or found.key != "swing"
     assert "nan" not in as_text(set_)
+
+
+def test_a_check_that_was_hidden_all_the_time_is_not_a_drop():
+    set_ = curls(8, 2)
+    for rep in set_.reps:
+        rep.values["swing"] = None
+    assert drop(set_) is None

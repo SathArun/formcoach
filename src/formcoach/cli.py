@@ -34,6 +34,19 @@ def add_common(p):
                    help="do not save anything: no progress, height or bench angle")
 
 
+def moment(text):
+    """When a set was done, from --date, in local time like every saved set."""
+    try:
+        when = dt.datetime.fromisoformat(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError("type the date as year-month-day, like 2026-12-28") from None
+    if when.tzinfo:
+        when = when.astimezone().replace(tzinfo=None)
+    if when.date() > dt.date.today():
+        raise argparse.ArgumentTypeError("the date of the set is in the future")
+    return when
+
+
 def parser():
     p = argparse.ArgumentParser(prog="formcoach", description="Score every rep of a side-view workout video. "
                                 "Everything runs on this computer; your video is not uploaded.",
@@ -49,7 +62,7 @@ def parser():
     p.add_argument("--end", type=float, metavar="SEC", help="ignore everything after this time")
     p.add_argument("--json", type=Path, metavar="FILE", help="also save the numbers as JSON")
     p.add_argument("--cm-per-px", type=float, metavar="N", help="set the scale yourself")
-    p.add_argument("--date", type=dt.datetime.fromisoformat, metavar="YYYY-MM-DD",
+    p.add_argument("--date", type=moment, metavar="YYYY-MM-DD",
                    help="when the set was done (default: read from the video)")
     p.add_argument("--version", action="version", version=__version__)
     return p

@@ -118,7 +118,7 @@ def score_all(jobs, score, say):
         say(f"\n[{n}/{len(jobs)}] {video.name} ({exercise})")
         try:
             results.append((video.name, score(video, exercise, weight)))
-        except (FormCoachError, OSError) as e:
+        except Exception as e:  # also what nobody expected, like a worker that ran out of memory
             say(f"Not scored: {e}")
             problems.append((video.name, e))
     return results, problems

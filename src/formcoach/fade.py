@@ -53,7 +53,7 @@ def turning_point(scores):
 
 def _lost(values, limit):
     """Points each rep loses on one check. One that could not be measured counts as average: hidden is not good."""
-    known = [points(v, limit) for v in values if v is not None]
+    known = [points(v, limit) for v in values if v is not None] or [0]  # never measured: says nothing about a drop
     return np.array([np.mean(known) if v is None else points(v, limit) for v in values], float)
 
 

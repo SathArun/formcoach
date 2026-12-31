@@ -213,3 +213,15 @@ def test_the_chart_calls_a_tiny_change_the_same(clip):
 
     scored(clip, 80, 81)
     assert chart.words(history.load(), "curl")["delta"].startswith("About the same since")
+
+
+def test_the_date_of_a_set_is_saved_in_local_time_and_not_in_the_future(capsys):
+    def date(text):
+        return cli.parser().parse_args(["a.mp4", "--exercise", "curl", "--date", text]).date
+    utc = dt.datetime(2026, 12, 5, 10, tzinfo=dt.UTC)
+    assert date("2026-12-05T10:00:00Z") == utc.astimezone().replace(tzinfo=None)  # else the chart crashes
+    assert date("2026-12-05") == dt.datetime(2026, 12, 5)
+    for wrong, why in ((f"{dt.date.today() + dt.timedelta(1)}", "future"), ("5 December", "2026-12-28")):
+        with pytest.raises(SystemExit):
+            date(wrong)
+        assert why in capsys.readouterr().err
